@@ -1,0 +1,17 @@
+# Calls Cairn's notification/feeds tick every 10 minutes (free on GitHub Actions).
+# Setup: repo → Settings → Secrets and variables → Actions:
+#   CAIRN_URL    = https://your-app.vercel.app
+#   CRON_SECRET  = same value as the CRON_SECRET env var on Vercel
+name: cairn-tick
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Tick
+        run: |
+          curl -fsS -m 60 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.CAIRN_URL }}/api/cron/tick"

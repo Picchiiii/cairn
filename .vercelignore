@@ -1,0 +1,17 @@
+# Not needed for the Vercel deployment: docs, repo meta, CI, secrets, local data.
+# Vercel only needs: src/ server/ shared/ api/ public/ scripts/ index.html
+# package.json package-lock.json tsconfig.json vite.config.ts vercel.json
+docs/
+*.md
+LICENSE
+.github/
+.env
+.env.*
+*.db
+*.db-*
+*.mp4
+*.tsbuildinfo
+android/
+capacitor.config.ts
+dist/
+node_modules/
