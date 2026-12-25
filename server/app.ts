@@ -16,7 +16,7 @@ import {
   sendToChannel, testWebhook, zoned, type ChannelType,
 } from './integrations.js';
 import { getMany, listCollection, loadLive, pullSince, validateChange, writeRecords } from './records.js';
-import { latestRelease, releaseRepo } from './release.js';
+import { apkDownloadUrl, latestRelease, releaseRepo } from './release.js';
 import { botUsername, createLinkCode, handleUpdate, sendTelegram, telegramConfigured, unlink as telegramUnlink, webhookAuthorized } from './telegram.js';
 
 const app = new Hono<Env>().basePath('/api');
@@ -61,6 +61,16 @@ app.get('/health', async (c) => {
   });
 });
 
+app.get('/release/apk', async (c) => {
+  try {
+    const url = await apkDownloadUrl();
+    if (!url) return c.json({ error: 'no_release', message: 'No release has been published yet.' }, 404);
+    c.header('cache-control', 'no-store');
+    return c.redirect(url, 302);
+  } catch (e) {
+    return c.json({ error: 'unavailable', message: (e as Error).message }, 502);
+  }
+});
 app.get('/release', async (c) => {
   const r = await latestRelease();
   c.header('Cache-Control', 'public, max-age=300');

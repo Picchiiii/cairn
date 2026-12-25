@@ -13,3 +13,6 @@ android/.gradle
 android/local.properties
 *.log
 *.tsbuildinfo
+
+.vercel
+.env*.local
