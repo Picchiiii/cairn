@@ -13,7 +13,7 @@ const ghHeaders = (accept = 'application/vnd.github+json') => {
   if (process.env.GITHUB_TOKEN) h.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   return h;
 };
-let assetIds: { apk?: number } = {};
+let assetIds: { apk?: number; apkUrl?: string } = {};
 
 /**
  * A short-lived download URL for the latest APK. Works for private repositories too:
@@ -22,11 +22,11 @@ let assetIds: { apk?: number } = {};
 export async function apkDownloadUrl(): Promise<string | null> {
   const { release } = await latestRelease();
   if (!release?.apk) return null;
-  if (!process.env.GITHUB_TOKEN || !assetIds.apk) return release.apk.url;
+  if (!process.env.GITHUB_TOKEN || !assetIds.apk) return assetIds.apkUrl ?? null;
   const res = await fetch(`https://api.github.com/repos/${releaseRepo()}/releases/assets/${assetIds.apk}`, {
     headers: ghHeaders('application/octet-stream'), redirect: 'manual', signal: AbortSignal.timeout(8000),
   });
-  return res.headers.get('location') ?? release.apk.url;
+  return res.headers.get('location') ?? assetIds.apkUrl ?? null;
 }
 
 let cache: { at: number; value: Release | null; error?: string } | null = null;
@@ -46,7 +46,7 @@ export async function latestRelease(): Promise<{ release: Release | null; error?
     const asset = (r.assets ?? []).find((a: any) => String(a.name).endsWith('.apk'));
     let sha256: string | null = asset?.digest?.startsWith('sha256:') ? asset.digest.slice(7) : null;
     const shaAsset = (r.assets ?? []).find((a: any) => String(a.name).endsWith('.sha256'));
-    assetIds = { apk: asset?.id };
+    assetIds = { apk: asset?.id, apkUrl: asset?.browser_download_url };
     if (!sha256 && shaAsset) {
       const t = await fetch(`https://api.github.com/repos/${releaseRepo()}/releases/assets/${shaAsset.id}`, { headers: ghHeaders('application/octet-stream'), signal: AbortSignal.timeout(5000) }).then((x) => (x.ok ? x.text() : '')).catch(() => '');
       sha256 = t.match(/[a-f0-9]{64}/i)?.[0] ?? null;
