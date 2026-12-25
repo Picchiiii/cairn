@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_border">#FFE7E7E4</color>
+    <color name="widget_track">#FFEFEFEC</color>
+    <color name="widget_ink">#FF171717</color>
+    <color name="widget_ink3">#FF6B7280</color>
+    <string name="widget_description">Today’s progress and what’s next</string>
+    <style name="WidgetItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

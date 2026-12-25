@@ -13,7 +13,7 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|icon).*)",
+      "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|icon|robots.txt|download$|privacy$|terms$).*)",
       "destination": "/index.html"
     }
   ],
@@ -50,10 +50,19 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), geolocation=(), microphone=(self), payment=()"
-        },
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
         }
       ]
     },
@@ -74,6 +83,23 @@
           "value": "no-cache"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/download",
+      "destination": "/#/download",
+      "permanent": false
+    },
+    {
+      "source": "/privacy",
+      "destination": "/#/privacy",
+      "permanent": false
+    },
+    {
+      "source": "/terms",
+      "destination": "/#/terms",
+      "permanent": false
     }
   ]
 }

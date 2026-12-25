@@ -1,28 +1,25 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { deleteCookie, setCookie } from 'hono/cookie';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { COLLECTIONS, isCollection, MAX_PUSH, type SyncRequest, type SyncResponse, type WireRecord } from '../shared/collections.js';
-import {
-  audit, checkLocked, clearFailures, clientIp, cookieName, createSession, isProd, passwordConfigured,
-  randomToken, recordFailure, requireSession, requireToken, sha256, userAgent, verifyPassword, config, type Env,
-} from './auth.js';
+import { COLLECTIONS, isCollection, isSealed, MAX_PUSH, type SyncRequest, type SyncResponse, type WireRecord } from '../shared/collections.js';
+import { parseQuickAdd } from '../shared/quickadd.js';
+import { accountAuth, emailConfigured, publicAuth, readJson } from './accounts.js';
+import { audit, clientIp, config, isProd, isVault, limited, rateLimit, randomToken, requireSession, requireToken, sha256, userAgent, type Env } from './auth.js';
+import { quickToRecords } from './capture.js';
 import { db, ensureMigrated } from './db.js';
+import { appUrl, devMessages } from './email.js';
+import { authUrl, connectWithCode, disconnect as googleDisconnect, googleConfigured, googleStatus, listCalendars, syncGoogle, updateGoogle } from './google.js';
 import {
   assertSafeUrl, buildIcs, dispatchWebhooks, getChannels, refreshFeed, runNotificationTick,
   sendToChannel, testWebhook, zoned, type ChannelType,
 } from './integrations.js';
 import { getMany, listCollection, loadLive, pullSince, validateChange, writeRecords } from './records.js';
+import { latestRelease, releaseRepo } from './release.js';
+import { botUsername, createLinkCode, handleUpdate, sendTelegram, telegramConfigured, unlink as telegramUnlink, webhookAuthorized } from './telegram.js';
 
 const app = new Hono<Env>().basePath('/api');
-
-/** Parsed JSON body (empty object when missing or invalid). */
-const readJson = async (c: { req: { json: () => Promise<unknown> } }): Promise<any> => {
-  const b = await c.req.json().catch(() => ({}));
-  return b && typeof b === 'object' ? b : {};
-};
 
 const NATIVE_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
 const allowedOrigins = () => [...NATIVE_ORIGINS, ...(process.env.EXTRA_ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)];
@@ -53,93 +50,34 @@ app.onError((err, c) => {
   return c.json({ error: 'server_error', message: msg }, 500);
 });
 
-// ─── Health ─────────────────────────────────────────────────────────────────
+// ─── Health & public info ───────────────────────────────────────────────────
 
 app.get('/health', async (c) => {
   await db().execute('SELECT 1');
-  return c.json({ ok: true, passwordConfigured: passwordConfigured(), time: Date.now() });
+  return c.json({
+    ok: true, time: Date.now(),
+    signups: config.signupsOpen(), email: emailConfigured(), google: googleConfigured(), telegram: telegramConfigured(),
+    telegramBot: botUsername() || null, appUrlSet: Boolean(process.env.APP_URL), secretSet: Boolean(process.env.APP_SECRET),
+  });
 });
+
+app.get('/release', async (c) => {
+  const r = await latestRelease();
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json({ repo: releaseRepo(), ...r });
+});
+
+// Dev-only inbox so local sign-up works without an email provider.
+app.get('/dev/mail', (c) => (isProd() || process.env.RESEND_API_KEY ? c.json({ error: 'not_found' }, 404) : c.json(devMessages().slice(-20).reverse())));
 
 // ─── Auth ───────────────────────────────────────────────────────────────────
 
-app.post('/auth/login', async (c) => {
-  const ip = clientIp(c);
-  const ua = userAgent(c);
-  if (!passwordConfigured()) return c.json({ error: 'not_configured', message: 'Set APP_PASSWORD_HASH (or APP_PASSWORD) on the server.' }, 503);
-  const lockedUntil = await checkLocked(ip);
-  if (lockedUntil) {
-    await audit(null, 'login.blocked', ip, ua);
-    return c.json({ error: 'locked', retryAt: lockedUntil }, 429);
-  }
-  const body = await readJson(c);
-  const password = typeof body.password === 'string' ? body.password.slice(0, 512) : '';
-  const kind = body.kind === 'native' ? 'native' : 'web';
-  const ok = password.length > 0 && (await verifyPassword(password));
-  if (!ok) {
-    await recordFailure(ip);
-    await audit(null, 'login.failed', ip, ua);
-    await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
-    const after = await checkLocked(ip);
-    return c.json({ error: 'invalid_password', retryAt: after || undefined }, after ? 429 : 401);
-  }
-  await clearFailures(ip);
-  const { token, expires } = await createSession(c, kind, String(body.deviceName ?? (kind === 'native' ? 'Android app' : 'Browser')));
-  await audit('owner', 'login.success', ip, ua, { kind });
-  if (kind === 'web') {
-    setCookie(c, cookieName(), token, {
-      httpOnly: true, secure: isProd(), sameSite: 'Strict', path: '/', expires: new Date(expires),
-    });
-    return c.json({ ok: true, expiresAt: expires, idleMs: config.idleMs() });
-  }
-  return c.json({ ok: true, token, expiresAt: expires, idleMs: config.idleMs() });
-});
+app.route('/auth', publicAuth);
+app.route('/auth', accountAuth);
 
 const authed = new Hono<Env>();
-// Scoped explicitly: a '*' here would also guard /v1 and /cron once mounted on '/'.
-for (const p of ['/auth/session', '/auth/logout', '/auth/sessions', '/auth/sessions/*', '/auth/audit', '/sync', '/integrations/*']) {
-  authed.use(p, requireSession);
-}
-
-authed.get('/auth/session', (c) => c.json({ ok: true, userId: c.get('userId'), idleMs: config.idleMs(), now: Date.now() }));
-
-authed.post('/auth/logout', async (c) => {
-  await db().execute({ sql: `UPDATE sessions SET revoked_at = ? WHERE id = ?`, args: [Date.now(), c.get('sessionId')!] });
-  deleteCookie(c, cookieName(), { path: '/', secure: isProd() });
-  await audit(c.get('userId'), 'logout', clientIp(c), userAgent(c));
-  return c.json({ ok: true });
-});
-
-authed.get('/auth/sessions', async (c) => {
-  const r = await db().execute({
-    sql: `SELECT id, kind, device_name, created_at, last_seen_at, expires_at, ip, user_agent FROM sessions
-          WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC`,
-    args: [c.get('userId'), Date.now()],
-  });
-  const current = c.get('sessionId');
-  return c.json(r.rows.map((s) => ({
-    id: String(s.id).slice(0, 16), kind: s.kind, deviceName: s.device_name, createdAt: s.created_at,
-    lastSeenAt: s.last_seen_at, expiresAt: s.expires_at, ip: s.ip, userAgent: s.user_agent, current: s.id === current,
-  })));
-});
-
-authed.delete('/auth/sessions/:id', async (c) => {
-  const prefix = c.req.param('id').replace(/[^a-f0-9]/g, '');
-  if (prefix.length !== 16) return c.json({ error: 'bad id' }, 400);
-  await db().execute({ sql: `UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND substr(id, 1, 16) = ?`, args: [Date.now(), c.get('userId'), prefix] });
-  await audit(c.get('userId'), 'session.revoked', clientIp(c), userAgent(c));
-  return c.json({ ok: true });
-});
-
-authed.post('/auth/sessions/revoke-others', async (c) => {
-  const r = await db().execute({ sql: `UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND id != ? AND revoked_at IS NULL`, args: [Date.now(), c.get('userId'), c.get('sessionId')!] });
-  await audit(c.get('userId'), 'session.revoked_others', clientIp(c), userAgent(c), { count: r.rowsAffected });
-  return c.json({ ok: true, revoked: r.rowsAffected });
-});
-
-authed.get('/auth/audit', async (c) => {
-  const r = await db().execute({ sql: `SELECT at, event, ip, user_agent FROM audit_log WHERE user_id = ? OR user_id IS NULL ORDER BY at DESC LIMIT 100`, args: [c.get('userId')] });
-  return c.json(r.rows);
-});
+// Scoped explicitly: a '*' here would also guard /v1, /cron and /telegram once mounted on '/'.
+for (const p of ['/sync', '/integrations/*']) authed.use(p, requireSession);
 
 // ─── Sync ───────────────────────────────────────────────────────────────────
 
@@ -153,17 +91,41 @@ authed.post('/sync', async (c) => {
   } catch (e) {
     return c.json({ error: 'bad_change', message: (e as Error).message }, 400);
   }
+  if (!(await rateLimit(`sync:${userId}`, Number(process.env.SYNC_RATE_PER_MINUTE || 240), 60_000))) return limited(c, 30);
+  const vault = await isVault(userId);
+  // A vault account only ever stores ciphertext: refuse plaintext from a stale device.
+  if (vault && changes.some((ch) => !ch.deleted && !isSealed(ch.data))) {
+    return c.json({ error: 'vault_requires_encryption', message: 'This account is end-to-end encrypted. Unlock the vault on this device to sync.' }, 409);
+  }
   const deviceId = String(body.deviceId ?? '').slice(0, 64) || null;
   const authoritative = await writeRecords(userId, changes, deviceId);
   const pulled = await pullSince(userId, Number(body.since) || 0);
-  if (changes.length) await dispatchWebhooks(userId, changes);
-  const res: SyncResponse = { now: Date.now(), ...pulled, authoritative };
+  if (changes.length && !vault) {
+    await dispatchWebhooks(userId, changes);
+    if (changes.some((ch) => ch.collection === 'events')) {
+      const g = await db().execute({ sql: `SELECT 1 FROM google_accounts WHERE user_id = ?`, args: [userId] });
+      if (g.rows.length) await syncGoogle(userId, { pushOnly: true });
+    }
+  }
+  const res: SyncResponse = { now: Date.now(), ...pulled, authoritative, vault };
   return c.json(res);
 });
 
 // ─── Integrations management (signed-in only) ───────────────────────────────
 
 const SCOPES = ['read', 'write', 'calendar'];
+
+const vaultBlocked = async (c: any) => (await isVault(c.get('userId')))
+  ? c.json({ error: 'vault_enabled', message: 'Not available while end-to-end encryption is on: the server can’t read your data.' }, 403)
+  : null;
+for (const p of ['/integrations/webhooks', '/integrations/feeds', '/integrations/google/*', '/integrations/telegram/*', '/integrations/notify-now', '/integrations/tokens']) {
+  authed.use(p, async (c, next) => {
+    if (c.req.method === 'GET' || c.req.method === 'DELETE') return next();
+    const blocked = await vaultBlocked(c);
+    if (blocked) return blocked;
+    await next();
+  });
+}
 
 authed.get('/integrations/tokens', async (c) => {
   const r = await db().execute({ sql: `SELECT id, name, prefix, scopes, created_at, last_used_at, expires_at FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC`, args: [c.get('userId')] });
@@ -262,7 +224,7 @@ authed.get('/integrations/channels', async (c) => {
     type: x.type, active: x.active,
     config: x.type === 'ntfy'
       ? { server: x.config.server, topic: x.config.topic ? x.config.topic.slice(0, 3) + '…' : '', hasToken: Boolean(x.config.token) }
-      : { chatId: x.config.chatId, hasBotToken: Boolean(x.config.botToken) },
+      : { chatId: x.config.chatId, hasBotToken: Boolean(x.config.botToken), viaBot: Boolean(x.config.viaBot) },
   })));
 });
 authed.put('/integrations/channels/:type', async (c) => {
@@ -272,7 +234,7 @@ authed.put('/integrations/channels/:type', async (c) => {
   const prev = (await getChannels(c.get('userId'))).find((x) => x.type === type)?.config ?? {};
   const cfg = type === 'ntfy'
     ? { server: String(b.server || prev.server || 'https://ntfy.sh'), topic: String(b.topic || prev.topic || ''), token: b.token === '' ? undefined : b.token || prev.token }
-    : { botToken: String(b.botToken || prev.botToken || ''), chatId: String(b.chatId || prev.chatId || '') };
+    : { botToken: String(b.botToken || prev.botToken || ''), chatId: String(b.chatId || prev.chatId || ''), viaBot: false };
   if (type === 'ntfy') {
     if (!cfg.topic) return c.json({ error: 'topic is required' }, 400);
     try { assertSafeUrl(cfg.server as string); } catch (e) { return c.json({ error: (e as Error).message }, 400); }
@@ -301,6 +263,76 @@ authed.post('/integrations/channels/:type/test', async (c) => {
 });
 authed.post('/integrations/notify-now', async (c) => c.json(await runNotificationTick(c.get('userId'))));
 
+// Google Calendar ------------------------------------------------------------
+
+authed.get('/integrations/google', async (c) => c.json({ configured: googleConfigured(), ...(await googleStatus(c.get('userId'))) }));
+authed.post('/integrations/google/start', async (c) => {
+  if (!googleConfigured()) return c.json({ error: 'not_configured', message: 'Google Calendar isn’t configured on this server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).' }, 503);
+  const state = randomBytes(24).toString('base64url');
+  await db().execute({ sql: `INSERT INTO challenges (id, user_id, kind, data, expires_at) VALUES (?, ?, 'google_oauth', '{}', ?)`, args: [`g_${state}`, c.get('userId'), Date.now() + 10 * 60_000] });
+  return c.json({ url: authUrl(state) });
+});
+authed.post('/integrations/google/sync', async (c) => c.json({ status: await syncGoogle(c.get('userId')) }));
+authed.get('/integrations/google/calendars', async (c) => {
+  try { return c.json(await listCalendars(c.get('userId'))); } catch (e) { return c.json({ error: (e as Error).message }, 502); }
+});
+authed.patch('/integrations/google', async (c) => {
+  const b = await readJson(c);
+  await updateGoogle(c.get('userId'), { calendarId: typeof b.calendarId === 'string' ? b.calendarId : undefined, pushLocal: typeof b.pushLocal === 'boolean' ? b.pushLocal : undefined });
+  return c.json({ status: await syncGoogle(c.get('userId')) });
+});
+authed.delete('/integrations/google', async (c) => {
+  await googleDisconnect(c.get('userId'), c.req.query('removeEvents') === '1');
+  await audit(c.get('userId'), 'google.disconnected', clientIp(c), userAgent(c));
+  return c.json({ ok: true });
+});
+
+// The OAuth redirect is a cross-site navigation, so SameSite=Strict cookies are absent: the one-time state identifies the user.
+app.get('/integrations/google/callback', async (c) => {
+  const back = (q: string) => c.redirect(`${appUrl()}/#/settings?tab=integrations&${q}`, 302);
+  const state = c.req.query('state') ?? '';
+  const r = await db().execute({ sql: `DELETE FROM challenges WHERE id = ? AND kind = 'google_oauth' AND expires_at > ? RETURNING user_id`, args: [`g_${state.slice(0, 64)}`, Date.now()] });
+  const userId = r.rows[0] ? String(r.rows[0].user_id) : null;
+  if (!userId) return back('google=expired');
+  if (c.req.query('error')) return back('google=denied');
+  try {
+    await connectWithCode(userId, c.req.query('code') ?? '');
+    await audit(userId, 'google.connected', clientIp(c), userAgent(c));
+    await syncGoogle(userId);
+    return back('google=connected');
+  } catch (e) {
+    console.error(e);
+    return back('google=error');
+  }
+});
+
+// Telegram bot ---------------------------------------------------------------
+
+authed.get('/integrations/telegram', async (c) => {
+  const r = await db().execute({ sql: `SELECT username, linked_at FROM telegram_links WHERE user_id = ?`, args: [c.get('userId')] });
+  return c.json({ configured: telegramConfigured(), bot: botUsername() || null, linked: r.rows[0] ? { username: r.rows[0].username, linkedAt: r.rows[0].linked_at } : null });
+});
+authed.post('/integrations/telegram/link', async (c) => {
+  if (!telegramConfigured()) return c.json({ error: 'not_configured', message: 'The Telegram bot isn’t configured on this server.' }, 503);
+  return c.json(await createLinkCode(c.get('userId')));
+});
+authed.delete('/integrations/telegram', async (c) => {
+  await telegramUnlink(c.get('userId'));
+  return c.json({ ok: true });
+});
+
+app.post('/telegram/webhook', async (c) => {
+  if (!webhookAuthorized(c.req.header('x-telegram-bot-api-secret-token'))) return c.json({ error: 'unauthorized' }, 401);
+  const update = await readJson(c);
+  try {
+    const out = await handleUpdate(update);
+    if (out) await sendTelegram(out.chatId, out.reply).catch((e) => console.error('telegram reply failed', e.message));
+  } catch (e) {
+    console.error('telegram update failed', e);
+  }
+  return c.json({ ok: true }); // always 200, or Telegram retries the same update forever
+});
+
 app.route('/', authed);
 
 // ─── Cron (Vercel Cron or any external scheduler) ───────────────────────────
@@ -308,13 +340,31 @@ app.route('/', authed);
 const cron = async (c: any) => {
   const secret = process.env.CRON_SECRET;
   if (!secret || c.req.header('authorization') !== `Bearer ${secret}`) return c.json({ error: 'unauthorized' }, 401);
-  const userId = 'owner';
-  const r = await db().execute({ sql: `SELECT id, last_synced_at FROM feeds WHERE user_id = ?`, args: [userId] });
-  const tz = await userTz(userId);
-  for (const f of r.rows) {
-    if (Date.now() - Number(f.last_synced_at ?? 0) > 3 * 3_600_000) await refreshFeed(userId, String(f.id), tz);
+  const started = Date.now();
+  const budget = Number(process.env.CRON_BUDGET_MS || 24_000);
+  const users = await db().execute(`
+    SELECT DISTINCT user_id FROM (
+      SELECT user_id FROM channels WHERE active = 1 UNION SELECT user_id FROM feeds UNION SELECT user_id FROM google_accounts
+    ) x JOIN users u ON u.id = x.user_id WHERE u.vault IS NULL AND u.disabled_at IS NULL`);
+  const results: Record<string, unknown> = {};
+  let done = 0;
+  for (const row of users.rows) {
+    if (Date.now() - started > budget) break;
+    const userId = String(row.user_id);
+    try {
+      const tz = await userTz(userId);
+      const feeds = await db().execute({ sql: `SELECT id, last_synced_at FROM feeds WHERE user_id = ?`, args: [userId] });
+      for (const f of feeds.rows) if (Date.now() - Number(f.last_synced_at ?? 0) > 3 * 3_600_000) await refreshFeed(userId, String(f.id), tz);
+      const g = await db().execute({ sql: `SELECT last_sync_at FROM google_accounts WHERE user_id = ?`, args: [userId] });
+      if (g.rows[0] && Date.now() - Number(g.rows[0].last_sync_at ?? 0) > 9 * 60_000) await syncGoogle(userId);
+      results[userId.slice(0, 6)] = await runNotificationTick(userId);
+    } catch (e) {
+      results[userId.slice(0, 6)] = { error: (e as Error).message };
+    }
+    done++;
   }
-  return c.json(await runNotificationTick(userId));
+  await db().execute({ sql: `DELETE FROM rate_limits WHERE window_start < ?`, args: [Date.now() - 86_400_000] });
+  return c.json({ users: users.rows.length, processed: done, ms: Date.now() - started, results });
 };
 app.get('/cron/tick', cron);
 app.post('/cron/tick', cron);
@@ -358,6 +408,14 @@ v1.post('/capture', requireToken('write'), async (c) => {
   const id = randomUUID();
   const text = String(b.text ?? '').trim().slice(0, 500);
   if (!text && b.type !== 'expense') return c.json({ error: 'text is required' }, 400);
+  if (b.type === 'quick' || (!b.type && /^[a-z]{1,8}\s/i.test(text))) {
+    const q = parseQuickAdd(text, today) ?? parseQuickAdd(`t ${text}`, today)!;
+    if (q.error) return c.json({ error: q.error }, 400);
+    const recs = await quickToRecords(userId, q, tz, 'api');
+    const saved = await writeRecords(userId, recs, 'api');
+    await dispatchWebhooks(userId, recs);
+    return c.json(saved[saved.length - 1], 201);
+  }
   let rec: WireRecord;
   switch (b.type ?? 'task') {
     case 'task':
@@ -444,5 +502,7 @@ app.get('/calendar.ics', requireToken('calendar'), async (c) => {
 });
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
+
+
 
 export default app;

@@ -30,18 +30,61 @@ const done = (tx: IDBTransaction) =>
 
 const reqP = <T>(r: IDBRequest<T>) => new Promise<T>((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
+// ─── Optional device encryption ─────────────────────────────────────────────
+// When a cipher key is set, rows of `records` and `outbox` are stored as
+// { key, enc } where enc = AES-GCM(JSON of the row). Meta stays readable.
+
+let cipher: CryptoKey | null = null;
+export const setCipher = (k: CryptoKey | null) => { cipher = k; };
+export const hasCipher = () => Boolean(cipher);
+
+async function sealRow(v: any) {
+  if (!cipher) return v;
+  const { encryptJson } = await import('./cipher');
+  return { key: v.key, enc: await encryptJson(cipher, v) };
+}
+async function openRow(v: any) {
+  if (!v || typeof v.enc !== 'string') return v;
+  if (!cipher) throw new Error('locked');
+  const { decryptJson } = await import('./cipher');
+  return decryptJson(cipher, v.enc);
+}
+
 export async function getAll<T>(store: 'records' | 'outbox'): Promise<T[]> {
   const db = await open();
-  return reqP(db.transaction(store).objectStore(store).getAll()) as Promise<T[]>;
+  const rows = (await reqP(db.transaction(store).objectStore(store).getAll())) as any[];
+  if (!rows.some((r) => typeof r?.enc === 'string')) return rows as T[];
+  return Promise.all(rows.map(openRow)) as Promise<T[]>;
+}
+
+export async function count(store: 'records' | 'outbox'): Promise<number> {
+  const db = await open();
+  return reqP(db.transaction(store).objectStore(store).count());
 }
 
 export async function putMany(store: 'records' | 'outbox', values: object[]) {
   if (!values.length) return;
+  const rows = cipher ? await Promise.all(values.map(sealRow)) : values;
   const db = await open();
   const tx = db.transaction(store, 'readwrite');
   const os = tx.objectStore(store);
-  for (const v of values) os.put(v);
+  for (const v of rows) os.put(v);
   await done(tx);
+}
+
+/** Rewrites every row with the current cipher (or none): used to switch encryption on or off. */
+export async function rewriteAll(oldKey: CryptoKey | null, newKey: CryptoKey | null) {
+  for (const store of ['records', 'outbox'] as const) {
+    cipher = oldKey;
+    const rows = await getAll<object>(store);
+    cipher = newKey;
+    const db = await open();
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    await done(tx);
+    for (let i = 0; i < rows.length; i += 500) await putMany(store, rows.slice(i, i + 500));
+  }
+  cipher = newKey;
 }
 
 export async function deleteMany(store: 'records' | 'outbox', keys: string[]) {

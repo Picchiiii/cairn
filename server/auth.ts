@@ -1,8 +1,8 @@
-import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Context, MiddlewareHandler } from 'hono';
-import { getCookie } from 'hono/cookie';
-import { audit, db, OWNER_ID } from './db.js';
+import { getCookie, setCookie } from 'hono/cookie';
+import { audit, db } from './db.js';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
 
@@ -11,7 +11,9 @@ export const config = {
   maxAgeMs: () => num(process.env.SESSION_MAX_AGE_DAYS, 30) * 86_400_000,
   idleMs: () => num(process.env.SESSION_IDLE_HOURS, 72) * 3_600_000,
   maxFailures: () => num(process.env.LOGIN_MAX_FAILURES, 5),
-  globalPerHour: () => num(process.env.LOGIN_GLOBAL_MAX_PER_HOUR, 50),
+  globalPerHour: () => num(process.env.LOGIN_GLOBAL_MAX_PER_HOUR, 300),
+  signupsOpen: () => (process.env.SIGNUPS ?? 'open') !== 'closed',
+  requireVerifiedEmail: () => process.env.REQUIRE_EMAIL_VERIFICATION !== '0',
 };
 
 export const isProd = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
@@ -19,6 +21,7 @@ export const cookieName = () => (isProd() ? '__Host-cairn_session' : 'cairn_sess
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const randomToken = (prefix: string, bytes = 32) => prefix + randomBytes(bytes).toString('base64url');
+export const newId = () => randomBytes(12).toString('base64url');
 
 export type Env = { Variables: { userId: string; sessionId?: string; tokenScopes?: string[]; via: 'cookie' | 'bearer' | 'token' } };
 
@@ -33,7 +36,7 @@ export function clientIp(c: Context): string {
 }
 export const userAgent = (c: Context) => c.req.header('user-agent') ?? '';
 
-// ─── Password ───────────────────────────────────────────────────────────────
+// ─── Passwords ──────────────────────────────────────────────────────────────
 
 /** Format: scrypt$N$r$p$saltB64$hashB64 */
 export async function hashPassword(password: string): Promise<string> {
@@ -43,113 +46,132 @@ export async function hashPassword(password: string): Promise<string> {
   return ['scrypt', N, r, p, salt.toString('base64'), hash.toString('base64')].join('$');
 }
 
-export function passwordConfigured(): boolean {
-  return Boolean(process.env.APP_PASSWORD_HASH || process.env.APP_PASSWORD);
+/** A real hash of a random password, so unknown emails cost the same time as known ones. */
+let dummyHash: Promise<string> | null = null;
+
+export async function verifyHash(password: string, stored: string | null | undefined): Promise<boolean> {
+  const target = stored || (await (dummyHash ??= hashPassword(randomBytes(16).toString('hex'))));
+  const [alg, n, r, p, saltB64, hashB64] = target.split('$');
+  if (alg !== 'scrypt' || !hashB64) return false;
+  const N = Number(n), R = Number(r), P = Number(p);
+  const expected = Buffer.from(hashB64, 'base64');
+  const actual = await scrypt(password.normalize('NFKC'), Buffer.from(saltB64, 'base64'), expected.length, { N, r: R, p: P, maxmem: 128 * N * R * 2 });
+  return timingSafeEqual(actual, expected) && Boolean(stored);
 }
 
-export async function verifyPassword(input: string): Promise<boolean> {
-  const stored = process.env.APP_PASSWORD_HASH?.trim();
-  const pw = input.normalize('NFKC');
-  if (stored) {
-    const [alg, n, r, p, saltB64, hashB64] = stored.split('$');
-    if (alg !== 'scrypt' || !hashB64) throw new Error('APP_PASSWORD_HASH is malformed. Re-run npm run hash-password.');
-    const N = Number(n), R = Number(r), P = Number(p);
-    const expected = Buffer.from(hashB64, 'base64');
-    const actual = await scrypt(pw, Buffer.from(saltB64, 'base64'), expected.length, { N, r: R, p: P, maxmem: 128 * N * R * 2 });
-    return timingSafeEqual(actual, expected);
-  }
-  const plain = process.env.APP_PASSWORD;
-  if (!plain) return false;
-  // Compare fixed-length MACs so neither length nor content leaks through timing.
-  const key = randomBytes(32);
-  const a = createHmac('sha256', key).update(pw).digest();
-  const b = createHmac('sha256', key).update(plain.normalize('NFKC')).digest();
-  return timingSafeEqual(a, b);
+const COMMON = new Set(['password', 'password1', 'password123', '123456789', '1234567890', 'qwertyuiop', 'iloveyou', 'letmein123', 'welcome123', 'cairn12345', 'abcdefghij', '1111111111', 'qwerty1234', 'admin12345']);
+
+/** Returns an error message, or null when the password is acceptable. */
+export function passwordProblem(pw: string, email?: string): string | null {
+  if (pw.length < 10) return 'Use at least 10 characters.';
+  if (pw.length > 256) return 'Use at most 256 characters.';
+  if (COMMON.has(pw.toLowerCase())) return 'That password is too common.';
+  if (/^(.)\1+$/.test(pw)) return 'That password is too easy to guess.';
+  if (email && pw.toLowerCase().includes(email.split('@')[0].toLowerCase()) && email.split('@')[0].length >= 4) return 'Don’t include your email in the password.';
+  return null;
 }
 
-// ─── Brute-force throttle ───────────────────────────────────────────────────
+export const normalizeEmail = (e: unknown) => String(e ?? '').trim().toLowerCase().slice(0, 254);
+export const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+
+// ─── Brute-force throttle (per IP, per account, global) ─────────────────────
 
 const WINDOW_MS = 24 * 3_600_000;
 
-export async function checkLocked(ip: string): Promise<number> {
+export async function lockedUntil(keys: string[]): Promise<number> {
   const now = Date.now();
-  const r = await db().execute({
-    sql: `SELECT key, locked_until FROM auth_throttle WHERE key IN (?, 'global')`,
-    args: [`ip:${ip}`],
-  });
+  const all = [...keys, 'global'];
+  const r = await db().execute({ sql: `SELECT locked_until FROM auth_throttle WHERE key IN (${all.map(() => '?').join(',')})`, args: all });
   let until = 0;
   for (const row of r.rows) until = Math.max(until, Number(row.locked_until));
   return until > now ? until : 0;
 }
 
-export async function recordFailure(ip: string): Promise<void> {
+async function bump(key: string, windowMs: number, max: number, lockFor: (failures: number) => number) {
   const now = Date.now();
-  const c = db();
-  // Per-IP: rolling 24h window; lockout doubles from 5 minutes up to 24 hours.
-  const key = `ip:${ip}`;
-  const r = await c.execute({ sql: `SELECT failures, window_start FROM auth_throttle WHERE key = ?`, args: [key] });
+  const r = await db().execute({ sql: `SELECT failures, window_start FROM auth_throttle WHERE key = ?`, args: [key] });
   let failures = 1;
-  let windowStart = now;
-  if (r.rows[0] && now - Number(r.rows[0].window_start) < WINDOW_MS) {
+  let start = now;
+  if (r.rows[0] && now - Number(r.rows[0].window_start) < windowMs) {
     failures = Number(r.rows[0].failures) + 1;
-    windowStart = Number(r.rows[0].window_start);
+    start = Number(r.rows[0].window_start);
   }
-  const max = config.maxFailures();
-  const lockedUntil = failures >= max ? now + Math.min(WINDOW_MS, 5 * 60_000 * 2 ** (failures - max)) : 0;
-  // Global: protects against guessing spread across many IPs.
-  const g = await c.execute(`SELECT failures, window_start FROM auth_throttle WHERE key = 'global'`);
-  let gf = 1;
-  let gs = now;
-  if (g.rows[0] && now - Number(g.rows[0].window_start) < 3_600_000) {
-    gf = Number(g.rows[0].failures) + 1;
-    gs = Number(g.rows[0].window_start);
-  }
-  const gLocked = gf >= config.globalPerHour() ? gs + 3_600_000 : 0;
-  await c.batch(
-    [
-      {
-        sql: `INSERT INTO auth_throttle (key, failures, window_start, locked_until) VALUES (?, ?, ?, ?)
-              ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start, locked_until = excluded.locked_until`,
-        args: [key, failures, windowStart, lockedUntil],
-      },
-      {
-        sql: `INSERT INTO auth_throttle (key, failures, window_start, locked_until) VALUES ('global', ?, ?, ?)
-              ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start, locked_until = excluded.locked_until`,
-        args: [gf, gs, gLocked],
-      },
-    ],
-    'write',
-  );
+  const until = failures >= max ? now + lockFor(failures) : 0;
+  await db().execute({
+    sql: `INSERT INTO auth_throttle (key, failures, window_start, locked_until) VALUES (?, ?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start, locked_until = excluded.locked_until`,
+    args: [key, failures, start, until],
+  });
 }
 
-export async function clearFailures(ip: string) {
-  await db().execute({ sql: `DELETE FROM auth_throttle WHERE key = ?`, args: [`ip:${ip}`] });
+/** Lockout doubles from 5 minutes up to 24 hours, per key; plus a global hourly cap. */
+export async function recordFailure(keys: string[]) {
+  const max = config.maxFailures();
+  for (const k of keys) await bump(k, WINDOW_MS, max, (f) => Math.min(WINDOW_MS, 5 * 60_000 * 2 ** (f - max)));
+  await bump('global', 3_600_000, config.globalPerHour(), () => 15 * 60_000);
 }
+
+export async function clearFailures(keys: string[]) {
+  if (!keys.length) return;
+  await db().execute({ sql: `DELETE FROM auth_throttle WHERE key IN (${keys.map(() => '?').join(',')})`, args: keys });
+}
+
+/** Fixed-window counter. Returns false when the limit is exceeded. */
+export async function rateLimit(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const now = Date.now();
+  const start = now - (now % windowMs);
+  const r = await db().execute({
+    sql: `INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)
+          ON CONFLICT(key) DO UPDATE SET
+            count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
+            window_start = excluded.window_start
+          RETURNING count`,
+    args: [key, start],
+  });
+  return Number(r.rows[0]?.count ?? 1) <= limit;
+}
+
+export const limited = (c: Context, retryAfterS = 60) => {
+  c.header('Retry-After', String(retryAfterS));
+  return c.json({ error: 'rate_limited', message: 'Too many requests. Try again shortly.' }, 429);
+};
 
 // ─── Sessions ───────────────────────────────────────────────────────────────
 
-export async function createSession(c: Context, kind: 'web' | 'native', deviceName: string) {
+export async function createSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string) {
   const token = randomToken('cs_');
   const now = Date.now();
   const expires = now + config.maxAgeMs();
   await db().execute({
     sql: `INSERT INTO sessions (id, user_id, kind, device_name, created_at, last_seen_at, expires_at, ip, user_agent)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [sha256(token), OWNER_ID, kind, deviceName.slice(0, 80), now, now, expires, clientIp(c), userAgent(c).slice(0, 300)],
+    args: [sha256(token), userId, kind, deviceName.slice(0, 80), now, now, expires, clientIp(c), userAgent(c).slice(0, 300)],
   });
   return { token, expires };
+}
+
+/** Issues the session to the client: an HttpOnly cookie on the web, a token in the body for the app. */
+export async function issueSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string) {
+  const { token, expires } = await createSession(c, userId, kind, deviceName);
+  const base = { ok: true, expiresAt: expires, idleMs: config.idleMs() };
+  if (kind === 'web') {
+    setCookie(c, cookieName(), token, { httpOnly: true, secure: isProd(), sameSite: 'Strict', path: '/', expires: new Date(expires) });
+    return base;
+  }
+  return { ...base, token };
 }
 
 async function loadSession(token: string) {
   const id = sha256(token);
   const r = await db().execute({
-    sql: `SELECT id, user_id, last_seen_at, expires_at, revoked_at FROM sessions WHERE id = ?`,
+    sql: `SELECT s.id, s.user_id, s.last_seen_at, s.expires_at, s.revoked_at, u.disabled_at
+          FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
     args: [id],
   });
   const s = r.rows[0];
   if (!s) return null;
   const now = Date.now();
-  if (s.revoked_at || Number(s.expires_at) < now || now - Number(s.last_seen_at) > config.idleMs()) return null;
+  if (s.revoked_at || s.disabled_at || Number(s.expires_at) < now || now - Number(s.last_seen_at) > config.idleMs()) return null;
   // Touch at most every 5 minutes to keep writes low.
   if (now - Number(s.last_seen_at) > 5 * 60_000) {
     await db().execute({ sql: `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, args: [now, id] });
@@ -181,30 +203,38 @@ export const requireSession: MiddlewareHandler<Env> = async (c, next) => {
   await next();
 };
 
-/** Requires a personal API token (`ck_…`) carrying the given scope. */
+/** Requires a personal API token (`ck_…`) carrying the given scope. Rate limited per token. */
 export function requireToken(scope: 'read' | 'write' | 'calendar'): MiddlewareHandler<Env> {
   return async (c, next) => {
     const t = bearer(c) ?? c.req.query('token');
     if (!t?.startsWith('ck_')) return c.json({ error: 'token_required' }, 401);
     const r = await db().execute({
-      sql: `SELECT id, user_id, scopes, expires_at, revoked_at FROM api_tokens WHERE token_hash = ?`,
+      sql: `SELECT t.id, t.user_id, t.scopes, t.expires_at, t.revoked_at, u.disabled_at, u.vault
+            FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
       args: [sha256(t)],
     });
     const row = r.rows[0];
     const now = Date.now();
-    if (!row || row.revoked_at || (row.expires_at && Number(row.expires_at) < now)) {
+    if (!row || row.revoked_at || row.disabled_at || (row.expires_at && Number(row.expires_at) < now)) {
       return c.json({ error: 'invalid_token' }, 401);
     }
+    if (row.vault) return c.json({ error: 'vault_enabled', message: 'This account uses end-to-end encryption, so the server cannot read or write its data.' }, 403);
     const scopes = String(row.scopes).split(',');
     if (!scopes.includes(scope) && !(scope === 'read' && scopes.includes('write'))) {
       return c.json({ error: 'insufficient_scope', needed: scope }, 403);
     }
+    if (!(await rateLimit(`tok:${row.id}`, Number(process.env.API_RATE_PER_MINUTE || 120), 60_000))) return limited(c);
     await db().execute({ sql: `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, args: [now, row.id] });
     c.set('userId', String(row.user_id));
     c.set('tokenScopes', scopes);
     c.set('via', 'token');
     await next();
   };
+}
+
+export async function isVault(userId: string): Promise<boolean> {
+  const r = await db().execute({ sql: `SELECT vault FROM users WHERE id = ?`, args: [userId] });
+  return Boolean(r.rows[0]?.vault);
 }
 
 export { audit };

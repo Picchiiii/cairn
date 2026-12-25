@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon: the stacked stones of the Cairn logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,35a12,4.6 0,1 0,24 0a12,4.6 0,1 0,-24 0z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,26.5a9,3.8 0,1 0,18 0a9,3.8 0,1 0,-18 0z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M17.6,19a6.4,3.1 0,1 0,12.8 0a6.4,3.1 0,1 0,-12.8 0z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M20,12.6a4,2.4 0,1 0,8 0a4,2.4 0,1 0,-8 0z"/>
+</vector>

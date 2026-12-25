@@ -1,34 +1,33 @@
 import { useEffect, useState } from 'react';
-import { Bell, Copy, Database, Info, Palette, Plug, Shield, User } from 'lucide-react';
-import { Card, Empty, Switch, confirmDialog, showForm, toast } from '../components/ui';
-import { api, apiBase, setToken } from '../lib/api';
+import { Bell, Check as CheckIcon, Database, Info, LayoutGrid, Palette, Plug, Shield, User } from 'lucide-react';
+import { Card, Switch, confirmDialog, showForm, toast } from '../components/ui';
+import { api, apiBase, ApiError, setToken } from '../lib/api';
 import { relTime, WEEKDAY_LONG, orderedWeekdays } from '../lib/dates';
 import * as idb from '../lib/idb';
-import { getLockAfter, getLockOnBackground, LOCK_OPTIONS, lockNow, setLockAfter, setLockOnBackground } from '../lib/lock';
 import { permissionState, requestPermission, reschedule, testNotification } from '../lib/notifications';
 import { deviceId, isNative, platform } from '../lib/platform';
-import { navigate, useRoute } from '../lib/router';
-import { applyTheme, getTheme, useSettings, type Theme } from '../lib/settings';
-import { put, snapshot, totalRecords, wipeLocal } from '../lib/store';
+import { navigate, ROUTES, useRoute } from '../lib/router';
+import { useSettings } from '../lib/settings';
+import { put, snapshot, totalRecords, touchAll, wipeLocal } from '../lib/store';
 import { resetCursor, syncNow, useSync } from '../lib/sync';
+import { ACCENTS, isDark, PALETTES, useAppearance, type Mode } from '../lib/theme';
+import { useVault } from '../lib/vault';
 import { COLLECTIONS, type CollectionName } from '../../shared/collections';
+import Security, { Row, useMe } from './settings/Security';
+import Integrations, { ServerChannels } from './settings/Integrations';
 
 const TABS = [
-  { key: 'profile', label: 'Profile', icon: <User size={15} /> },
+  { key: 'profile', label: 'Account', icon: <User size={15} /> },
   { key: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
-  { key: 'security', label: 'Security', icon: <Shield size={15} /> },
+  { key: 'sections', label: 'Sections', icon: <LayoutGrid size={15} /> },
+  { key: 'security', label: 'Security & privacy', icon: <Shield size={15} /> },
   { key: 'notifications', label: 'Notifications', icon: <Bell size={15} /> },
   { key: 'integrations', label: 'Integrations', icon: <Plug size={15} /> },
   { key: 'data', label: 'Data & sync', icon: <Database size={15} /> },
   { key: 'about', label: 'About', icon: <Info size={15} /> },
 ] as const;
 
-const Row = ({ title, desc, children }: { title: string; desc?: React.ReactNode; children: React.ReactNode }) => (
-  <div className="setting"><div className="label"><b>{title}</b>{desc && <span>{desc}</span>}</div>{children}</div>
-);
-
-const origin = () => (isNative ? apiBase() : location.origin);
-const copy = async (text: string) => { await navigator.clipboard.writeText(text); toast('Copied'); };
+const msg = (e: unknown) => (e as ApiError).body?.message ?? (e as Error).message;
 
 export default function Settings() {
   const { query } = useRoute();
@@ -43,6 +42,7 @@ export default function Settings() {
         <div className="stack">
           {tab === 'profile' && <Profile />}
           {tab === 'appearance' && <Appearance />}
+          {tab === 'sections' && <Sections />}
           {tab === 'security' && <Security />}
           {tab === 'notifications' && <Notifications />}
           {tab === 'integrations' && <Integrations />}
@@ -54,16 +54,39 @@ export default function Settings() {
   );
 }
 
-// ─── Profile ────────────────────────────────────────────────────────────────
+// ─── Account ─────────────────────────────────────────────────────────────────
 
 function Profile() {
   const [p, save] = useSettings('profile');
+  const [me] = useMe();
   const zones = (Intl as any).supportedValuesOf?.('timeZone') as string[] | undefined;
+  const deleteAccount = async () => {
+    const v = await showForm({
+      title: 'Delete your account',
+      description: 'Everything is deleted from the server immediately: all your data, sessions, passkeys and integrations. This can’t be undone. Export a backup first if you might want it.',
+      fields: [
+        { name: 'password', label: 'Password', type: 'password', required: true },
+        ...(me?.totp ? [{ name: 'code', label: 'Authenticator or recovery code', type: 'text' as const, required: true }] : []),
+        { name: 'confirm', label: 'Type DELETE to confirm', type: 'text', required: true },
+      ],
+      submitLabel: 'Delete forever',
+    });
+    if (!v) return;
+    try {
+      await api('/auth/account/delete', { body: v });
+      await setToken(null);
+      await wipeLocal();
+      localStorage.clear();
+      location.hash = '/welcome';
+      location.reload();
+    } catch (e) { toast(msg(e)); }
+  };
   return (
     <>
       <Card title="You">
-        <Row title="Name" desc="Used in the greeting."><input className="input" defaultValue={p.name} onBlur={(e) => save({ name: e.target.value.trim() })} /></Row>
-        <Row title="Time zone" desc="Used for server-side notifications and calendar feeds.">
+        <Row title="Name" desc="Used in the greeting."><input className="input" defaultValue={p.name} onBlur={(e) => { const name = e.target.value.trim(); save({ name }); api('/auth/me', { method: 'PATCH', body: { name } }).catch(() => {}); }} /></Row>
+        <Row title="Email" desc={me ? (me.emailVerified ? `Verified · member since ${new Date(me.createdAt).toLocaleDateString()}` : 'Not verified yet') : 'Loading…'}><span className="small mono">{me?.email ?? ''}</span></Row>
+        <Row title="Time zone" desc="Used for server reminders and calendar feeds.">
           {zones ? <select className="select" value={p.timezone} onChange={(e) => save({ timezone: e.target.value })}>{zones.map((z) => <option key={z}>{z}</option>)}</select> : <input className="input" defaultValue={p.timezone} onBlur={(e) => save({ timezone: e.target.value })} />}
         </Row>
         <Row title="Currency" desc="ISO code, e.g. INR, USD, EUR.">
@@ -81,90 +104,134 @@ function Profile() {
           <Row key={d} title={WEEKDAY_LONG[d]}><input className="input" defaultValue={p.dayLabels?.[d] ?? ''} onBlur={(e) => save({ dayLabels: { ...p.dayLabels, [d]: e.target.value } })} placeholder="e.g. Office day" /></Row>
         ))}
       </Card>
+      <SectionPrefs />
+      <Card title="Delete account">
+        <Row title="Delete your account and all data" desc="Removes everything from the server. Devices are signed out.">
+          <button className="btn sm danger" onClick={deleteAccount}>Delete account</button>
+        </Row>
+      </Card>
     </>
   );
 }
 
-function Appearance() {
-  const [theme, setTheme] = useState<Theme>(getTheme());
+function SectionPrefs() {
+  const [focus, saveFocus] = useSettings('focus');
+  const [health, saveHealth] = useSettings('health');
+  const [journal, saveJournal] = useSettings('journal');
+  const num = (v: string, d: number, lo = 1, hi = 240) => Math.min(hi, Math.max(lo, Number(v) || d));
   return (
-    <Card title="Appearance" meta="this device">
-      <Row title="Theme" desc="System follows your device’s light/dark setting.">
-        <div className="segmented">
-          {(['light', 'dark', 'system'] as Theme[]).map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { applyTheme(t); setTheme(t); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}
+    <Card title="Section preferences">
+      <div className="sub-h" style={{ marginTop: 0 }}>Focus</div>
+      <Row title="Focus / short / long break" desc="Minutes.">
+        <div className="row">
+          <input className="input" style={{ width: 70 }} type="number" defaultValue={focus.focusMin} onBlur={(e) => saveFocus({ focusMin: num(e.target.value, 25) })} aria-label="Focus minutes" />
+          <input className="input" style={{ width: 70 }} type="number" defaultValue={focus.shortMin} onBlur={(e) => saveFocus({ shortMin: num(e.target.value, 5) })} aria-label="Short break minutes" />
+          <input className="input" style={{ width: 70 }} type="number" defaultValue={focus.longMin} onBlur={(e) => saveFocus({ longMin: num(e.target.value, 15) })} aria-label="Long break minutes" />
         </div>
       </Row>
+      <Row title="Daily focus goal" desc="Sessions per day."><input className="input" type="number" min={1} max={20} defaultValue={focus.dailyGoal} onBlur={(e) => saveFocus({ dailyGoal: num(e.target.value, 4, 1, 20) })} /></Row>
+      <Row title="Start breaks automatically"><Switch checked={focus.autoBreak} onChange={(v) => saveFocus({ autoBreak: v })} label="Start breaks automatically" /></Row>
+      <Row title="Chime when a session ends"><Switch checked={focus.sound} onChange={(v) => saveFocus({ sound: v })} label="Chime" /></Row>
+      <div className="sub-h">Health</div>
+      <Row title="Sleep target" desc="Hours per night."><input className="input" type="number" step={0.5} min={4} max={12} defaultValue={health.sleepTarget} onBlur={(e) => saveHealth({ sleepTarget: num(e.target.value, 8, 4, 12) })} /></Row>
+      <Row title="Caffeine limit" desc="Cups per day."><input className="input" type="number" min={0} max={12} defaultValue={health.caffeineLimit} onBlur={(e) => saveHealth({ caffeineLimit: num(e.target.value, 3, 0, 12) })} /></Row>
+      <Row title="Track menstrual cycle" desc="Shows the Cycle tab with predictions. Stays private to your account."><Switch checked={health.trackCycle} onChange={(v) => saveHealth({ trackCycle: v })} label="Track cycle" /></Row>
+      <div className="sub-h">Journal</div>
+      <Row title="Daily prompt"><Switch checked={journal.prompts} onChange={(v) => saveJournal({ prompts: v })} label="Daily prompt" /></Row>
+      <Row title="Three good things"><Switch checked={journal.gratitude} onChange={(v) => saveJournal({ gratitude: v })} label="Gratitude" /></Row>
     </Card>
   );
 }
 
-// ─── Security ───────────────────────────────────────────────────────────────
+// ─── Appearance ──────────────────────────────────────────────────────────────
 
-function Security() {
-  const [lockAfter, setLA] = useState(getLockAfter());
-  const [bg, setBg] = useState(getLockOnBackground());
-  const [sessions, setSessions] = useState<any[] | null>(null);
-  const [audit, setAudit] = useState<any[] | null>(null);
-  const load = () => {
-    api('/auth/sessions').then(setSessions).catch(() => setSessions([]));
-    api('/auth/audit').then(setAudit).catch(() => setAudit([]));
-  };
-  useEffect(load, []);
-  const signOut = async (erase: boolean) => {
-    if (!(await confirmDialog(erase ? 'Sign out and erase this device?' : 'Sign out?', { detail: erase ? 'Local data on this device is deleted. Anything not yet synced is lost.' : 'Your data stays on this device; you’ll need the password to get back in.', confirmLabel: erase ? 'Erase & sign out' : 'Sign out' }))) return;
-    await syncNow().catch(() => {});
-    await api('/auth/logout', { body: {} }).catch(() => {});
-    await setToken(null);
-    if (erase) { await wipeLocal(); localStorage.clear(); }
-    location.reload();
-  };
+function Appearance() {
+  const [a, set] = useAppearance();
+  const dark = isDark(a);
   return (
     <>
-      <Card title="App lock" meta="this device">
-        <Row title="Lock after inactivity" desc="Unlocking works offline with your password.">
-          <select className="select" value={lockAfter} onChange={(e) => { setLockAfter(Number(e.target.value)); setLA(Number(e.target.value)); }}>
-            {LOCK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
+      <Card title="Theme" meta="this device">
+        <Row title="Mode" desc="System follows your device’s light/dark setting.">
+          <div className="segmented">
+            {(['light', 'dark', 'system'] as Mode[]).map((m) => <button key={m} aria-pressed={a.mode === m} onClick={() => set({ mode: m })}>{m[0].toUpperCase() + m.slice(1)}</button>)}
+          </div>
         </Row>
-        {isNative && <Row title="Lock when the app goes to background"><Switch checked={bg} onChange={(v) => { setLockOnBackground(v); setBg(v); }} label="Lock on background" /></Row>}
-        <Row title="Lock now" desc="Shortcut: Ctrl/⌘ Shift L"><button className="btn" onClick={lockNow}>Lock</button></Row>
-        <Row title="Password" desc={<>Stored only as an environment variable on the server. To change it, run <code className="mono">npm run hash-password</code>, update <code className="mono">APP_PASSWORD_HASH</code> in Vercel and redeploy. Then sign out other devices.</>}><span /></Row>
-      </Card>
-      <Card title="Signed-in devices" action={<button className="btn sm" onClick={async () => { const r = await api('/auth/sessions/revoke-others', { body: {} }); toast(`Signed out ${r.revoked} other devices`); load(); }}>Sign out all others</button>}>
-        {sessions === null ? <Empty>Loading…</Empty> : sessions.length ? (
-          <div className="table-wrap"><table className="table">
-            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th /></tr></thead>
-            <tbody>{sessions.map((s) => (
-              <tr key={s.id}>
-                <td>{s.deviceName} {s.current && <span className="badge done">This device</span>}<div className="small muted ellipsis" style={{ maxWidth: 260 }}>{s.userAgent}</div></td>
-                <td>{relTime(Number(s.lastSeenAt))}</td>
-                <td className="mono">{s.ip}</td>
-                <td>{!s.current && <button className="btn sm ghost danger" onClick={async () => { await api(`/auth/sessions/${s.id}`, { method: 'DELETE' }); load(); }}>Sign out</button>}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        ) : <Empty>Can’t load sessions while offline.</Empty>}
-      </Card>
-      <Card title="Recent security activity" meta="last 100">
-        {audit?.length ? (
-          <div className="table-wrap" style={{ maxHeight: 320, overflow: 'auto' }}><table className="table">
-            <tbody>{audit.map((a, i) => (
-              <tr key={i}><td>{new Date(Number(a.at)).toLocaleString()}</td><td><span className={`badge ${String(a.event).includes('fail') || String(a.event).includes('block') ? 'danger' : ''}`}>{a.event}</span></td><td className="mono">{a.ip}</td></tr>
-            ))}</tbody>
-          </table></div>
-        ) : <Empty>No activity yet.</Empty>}
-      </Card>
-      <Card title="Sign out">
-        <div className="row wrap">
-          <button className="btn" onClick={() => signOut(false)}>Sign out</button>
-          <button className="btn danger" onClick={() => signOut(true)}>Sign out & erase this device</button>
+        <div className="theme-gallery" role="radiogroup" aria-label="Palette">
+          {PALETTES.map((p) => {
+            const [bg, card, ink] = dark ? p.dark : p.light;
+            return (
+              <button key={p.id} role="radio" aria-checked={a.palette === p.id} className="theme-card" onClick={() => set({ palette: p.id })}>
+                <span className="theme-prev" style={{ background: bg }}>
+                  <span style={{ background: card, color: ink }}><i style={{ background: ink }} /><i style={{ background: ink, opacity: 0.35 }} /><i style={{ background: ink, opacity: 0.2 }} /></span>
+                </span>
+                <span className="theme-name">{a.palette === p.id && <CheckIcon size={13} />} {p.name}</span>
+                <span className="small muted">{p.desc}</span>
+              </button>
+            );
+          })}
         </div>
+      </Card>
+      <Card title="Accent">
+        <div className="accent-row" role="radiogroup" aria-label="Accent colour">
+          {ACCENTS.map((c) => (
+            <button key={c.id} role="radio" aria-checked={a.accent === c.id} className="accent-dot" title={c.name} aria-label={c.name}
+              style={{ background: c.id === 'auto' ? 'var(--ink)' : dark ? c.dark : c.light }} onClick={() => set({ accent: c.id })}>
+              {a.accent === c.id && <CheckIcon size={14} color={c.id === 'auto' ? 'var(--bg)' : dark ? '#000' : '#fff'} />}
+            </button>
+          ))}
+        </div>
+        <p className="small muted">Used for buttons, links, focus rings and highlights. Every accent keeps readable contrast in light and dark.</p>
+      </Card>
+      <Card title="Comfort">
+        <Row title="Text size" desc={`${Math.round(a.scale * 100)}%`}>
+          <input type="range" min={0.85} max={1.3} step={0.05} value={a.scale} onChange={(e) => set({ scale: Number(e.target.value) })} aria-label="Text size" style={{ width: 180 }} />
+        </Row>
+        <Row title="Density" desc="Compact fits more on screen.">
+          <div className="segmented">
+            {(['comfortable', 'compact'] as const).map((d) => <button key={d} aria-pressed={a.density === d} onClick={() => set({ density: d })}>{d[0].toUpperCase() + d.slice(1)}</button>)}
+          </div>
+        </Row>
+        <Row title="Reduce motion" desc="Turns off animations and transitions."><Switch checked={a.motion === 'reduced'} onChange={(v) => set({ motion: v ? 'reduced' : 'full' })} label="Reduce motion" /></Row>
       </Card>
     </>
   );
 }
 
-// ─── Notifications ──────────────────────────────────────────────────────────
+// ─── Sections ────────────────────────────────────────────────────────────────
+
+function Sections() {
+  const [nav, save] = useSettings('nav');
+  const toggle = (path: string, show: boolean) => save({ hidden: show ? nav.hidden.filter((p) => p !== path) : [...nav.hidden, path], mobile: show ? nav.mobile : nav.mobile.filter((p) => p !== path) });
+  const toggleMobile = (path: string) => {
+    const has = nav.mobile.includes(path);
+    if (!has && nav.mobile.length >= 4) return toast('The bottom bar holds 4 sections; remove one first');
+    save({ mobile: has ? nav.mobile.filter((p) => p !== path) : [...nav.mobile, path] });
+  };
+  const groups = [...new Set(ROUTES.map((r) => r.group))];
+  return (
+    <Card title="Sections" meta="synced to all devices">
+      <p className="small muted" style={{ marginTop: -4 }}>Show only what you use. Hidden sections keep their data. Pick up to 4 for the phone’s bottom bar; the rest live under “More”.</p>
+      {groups.map((g) => (
+        <div key={g}>
+          <div className="sub-h">{g}</div>
+          {ROUTES.filter((r) => r.group === g).map((r) => {
+            const shown = r.path === 'today' || !nav.hidden.includes(r.path);
+            return (
+              <Row key={r.path} title={r.label}>
+                <div className="row">
+                  <button className="chip" disabled={!shown} aria-pressed={nav.mobile.includes(r.path)} onClick={() => toggleMobile(r.path)} title="Show in the phone’s bottom bar">Bottom bar</button>
+                  <Switch checked={shown} onChange={(v) => r.path !== 'today' && toggle(r.path, v)} label={`Show ${r.label}`} />
+                </div>
+              </Row>
+            );
+          })}
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+// ─── Notifications ───────────────────────────────────────────────────────────
 
 function Notifications() {
   const [n, save] = useSettings('notifications');
@@ -178,23 +245,26 @@ function Notifications() {
     ['bills', 'Bills', 'The morning before a bill is due'],
     ['habits', 'Evening check-in', 'If habits are left for the day'],
     ['brief', 'Morning brief', 'A summary of your day'],
+    ['birthdays', 'Birthdays & countdowns', 'On the morning of the day'],
+    ['journal', 'Journal nudge', 'If you haven’t written by the evening'],
   ];
   return (
     <>
       <Card title="Notifications">
         <Row title="Enable notifications" desc="Master switch for every channel."><Switch checked={n.enabled} onChange={(v) => { save({ enabled: v }); setTimeout(reschedule, 300); }} label="Enable notifications" /></Row>
         {types.map(([k, title, desc]) => (
-          <Row key={k} title={title} desc={desc}><Switch checked={Boolean(n.types[k])} onChange={(v) => save({ types: { ...n.types, [k]: v } })} label={title} /></Row>
+          <Row key={k} title={title} desc={desc}><Switch checked={Boolean(n.types[k])} onChange={(v) => { save({ types: { ...n.types, [k]: v } }); setTimeout(reschedule, 300); }} label={title} /></Row>
         ))}
         <Row title="Heads-up time" desc="Minutes before events, tasks and schedule items."><input className="input" type="number" min={0} max={240} defaultValue={n.leadMinutes} onBlur={(e) => save({ leadMinutes: Math.max(0, Number(e.target.value) || 0) })} /></Row>
         <Row title="Morning brief at"><input className="input" type="time" defaultValue={n.briefTime} onBlur={(e) => save({ briefTime: e.target.value || '07:30' })} /></Row>
         <Row title="Evening check-in at"><input className="input" type="time" defaultValue={n.eveningTime} onBlur={(e) => save({ eveningTime: e.target.value || '21:00' })} /></Row>
+        <Row title="Journal nudge at"><input className="input" type="time" defaultValue={n.journalTime} onBlur={(e) => save({ journalTime: e.target.value || '21:30' })} /></Row>
         <Row title="Quiet hours" desc="Nothing is sent in this window (the morning brief still is).">
           <div className="row"><input className="input" type="time" defaultValue={n.quietStart} onBlur={(e) => save({ quietStart: e.target.value })} aria-label="Quiet from" /><span className="muted">to</span><input className="input" type="time" defaultValue={n.quietEnd} onBlur={(e) => save({ quietEnd: e.target.value })} aria-label="Quiet until" /></div>
         </Row>
       </Card>
       <Card title="On this device" meta={isNative ? 'Android, works offline' : 'Browser, while Cairn is open'}>
-        <Row title="Device notifications" desc={isNative ? 'Scheduled with Android, so they arrive even when the app is closed.' : 'Browsers only deliver while a Cairn tab is open. For reliable phone pushes use the Android app, ntfy or Telegram below.'}>
+        <Row title="Device notifications" desc={isNative ? 'Scheduled with Android, so they arrive even when the app is closed.' : 'Browsers only deliver while a Cairn tab is open. For reliable phone pushes use the Android app, ntfy or Telegram.'}>
           <Switch checked={n.channels.device} onChange={(v) => save({ channels: { ...n.channels, device: v } })} label="Device notifications" />
         </Row>
         <Row title="Permission" desc={`Current: ${perm}`}>
@@ -209,173 +279,15 @@ function Notifications() {
   );
 }
 
-function ServerChannels() {
-  const [n, save] = useSettings('notifications');
-  const [list, setList] = useState<any[] | null>(null);
-  const load = () => api('/integrations/channels').then(setList).catch(() => setList([]));
-  useEffect(() => { load(); }, []);
-  const ntfy = list?.find((c) => c.type === 'ntfy');
-  const tg = list?.find((c) => c.type === 'telegram');
-  const setupNtfy = async () => {
-    const v = await showForm({
-      title: 'Connect ntfy', description: 'Install the free ntfy app, subscribe to a long random topic, and enter it here. Anyone who knows the topic can read it, so make it unguessable, or use your own server and a token.',
-      fields: [{ name: 'server', label: 'Server', type: 'url' }, { name: 'topic', label: 'Topic', type: 'text', required: true }, { name: 'token', label: 'Access token', type: 'password', hint: 'optional' }],
-      initial: { server: 'https://ntfy.sh', topic: `cairn-${crypto.randomUUID().slice(0, 13)}` },
-    });
-    if (!v) return;
-    try { await api('/integrations/channels/ntfy', { method: 'PUT', body: v }); save({ channels: { ...n.channels, ntfy: true } }); toast('ntfy connected'); load(); } catch (e) { toast((e as Error).message); }
-  };
-  const setupTg = async () => {
-    const v = await showForm({
-      title: 'Connect Telegram', description: 'Create a bot with @BotFather, send it any message, then get your chat id (e.g. from @userinfobot).',
-      fields: [{ name: 'botToken', label: 'Bot token', type: 'password', required: true }, { name: 'chatId', label: 'Chat id', type: 'text', required: true }],
-    });
-    if (!v) return;
-    try { await api('/integrations/channels/telegram', { method: 'PUT', body: v }); save({ channels: { ...n.channels, telegram: true } }); toast('Telegram connected'); load(); } catch (e) { toast((e as Error).message); }
-  };
-  const test = async (type: string) => { try { await api(`/integrations/channels/${type}/test`, { body: {} }); toast('Test sent'); } catch (e) { toast((e as Error).message); } };
-  return (
-    <Card title="Push to your phone from the server" meta="needs the cron, see docs">
-      <p className="small muted" style={{ marginTop: -4 }}>The server checks every few minutes (via a scheduled job) and pushes what’s due, even if no device has Cairn open.</p>
-      <Row title="ntfy" desc={ntfy ? `Topic ${ntfy.config.topic} on ${ntfy.config.server}` : 'Free, open-source push notifications.'}>
-        <div className="row">
-          {ntfy && <Switch checked={n.channels.ntfy} onChange={(v) => save({ channels: { ...n.channels, ntfy: v } })} label="Use ntfy" />}
-          {ntfy && <button className="btn sm" onClick={() => test('ntfy')}>Test</button>}
-          <button className="btn sm" onClick={setupNtfy}>{ntfy ? 'Change' : 'Connect'}</button>
-        </div>
-      </Row>
-      <Row title="Telegram" desc={tg ? `Chat ${tg.config.chatId}` : 'Messages from your own bot.'}>
-        <div className="row">
-          {tg && <Switch checked={n.channels.telegram} onChange={(v) => save({ channels: { ...n.channels, telegram: v } })} label="Use Telegram" />}
-          {tg && <button className="btn sm" onClick={() => test('telegram')}>Test</button>}
-          <button className="btn sm" onClick={setupTg}>{tg ? 'Change' : 'Connect'}</button>
-        </div>
-      </Row>
-      <Row title="Run a check now" desc="Sends anything due in the last 20 minutes.">
-        <button className="btn sm" onClick={async () => { const r = await api('/integrations/notify-now', { body: {} }); toast(r.reason ?? `Sent ${r.sent} notifications`); }}>Check now</button>
-      </Row>
-    </Card>
-  );
-}
-
-// ─── Integrations ───────────────────────────────────────────────────────────
-
-function Secret({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="col" style={{ gap: 6, marginTop: 10 }}>
-      <span className="small" style={{ fontWeight: 500 }}>{label}: copy it now; it won’t be shown again.</span>
-      <div className="secret"><code>{value}</code><button className="icon-btn sm" aria-label="Copy" onClick={() => copy(value)}><Copy size={14} /></button></div>
-    </div>
-  );
-}
-
-function Integrations() {
-  const [tokens, setTokens] = useState<any[]>([]);
-  const [hooks, setHooks] = useState<any[]>([]);
-  const [feeds, setFeeds] = useState<any[]>([]);
-  const [fresh, setFresh] = useState<{ label: string; value: string } | null>(null);
-  const load = () => {
-    api('/integrations/tokens').then(setTokens).catch(() => {});
-    api('/integrations/webhooks').then(setHooks).catch(() => {});
-    api('/integrations/feeds').then(setFeeds).catch(() => {});
-  };
-  useEffect(load, []);
-
-  const newToken = async (preset?: 'calendar') => {
-    const v = preset ? { name: 'Calendar subscription', read: false, write: false, calendar: true } : await showForm({
-      title: 'New API token', description: 'For Shortcuts, Tasker, Zapier, n8n, Home Assistant or your own scripts. Give each app its own token so you can revoke it alone.',
-      fields: [{ name: 'name', label: 'Name', type: 'text', required: true, placeholder: 'iPhone Shortcuts' }, { name: 'read', label: 'Read', type: 'switch' }, { name: 'write', label: 'Write (create, update, delete)', type: 'switch' }, { name: 'calendar', label: 'Calendar feed', type: 'switch' }, { name: 'expiresInDays', label: 'Expires after (days)', type: 'number', min: 0, hint: 'empty = never' }],
-      initial: { read: true, write: true },
-    });
-    if (!v) return;
-    const scopes = ['read', 'write', 'calendar'].filter((s) => v[s]);
-    const r = await api('/integrations/tokens', { body: { name: v.name, scopes, expiresInDays: v.expiresInDays || undefined } });
-    setFresh(preset ? { label: 'Calendar URL', value: `${origin()}/api/calendar.ics?token=${r.token}` } : { label: 'Token', value: r.token });
-    load();
-  };
-  const newHook = async () => {
-    const v = await showForm({
-      title: 'New webhook', description: 'Cairn POSTs JSON to this URL whenever matching data changes. Requests are signed with HMAC-SHA256 (header X-Cairn-Signature).',
-      fields: [{ name: 'name', label: 'Name', type: 'text', required: true }, { name: 'url', label: 'URL', type: 'url', required: true }, { name: 'collections', label: 'Collections', type: 'text', hint: `comma separated, or * for all. e.g. tasks, expenses` }],
-      initial: { collections: '*' },
-    });
-    if (!v) return;
-    try {
-      const r = await api('/integrations/webhooks', { body: { ...v, collections: String(v.collections).split(',').map((s) => s.trim()).filter(Boolean) } });
-      setFresh({ label: 'Signing secret', value: r.secret });
-      load();
-    } catch (e) { toast((e as Error).message); }
-  };
-  const newFeed = async () => {
-    const v = await showForm({
-      title: 'Import a calendar', description: 'Paste a calendar’s secret iCal address. Google Calendar: Settings → your calendar → “Secret address in iCal format”. Outlook and Apple Calendar have similar links.',
-      fields: [{ name: 'name', label: 'Name', type: 'text', required: true, placeholder: 'Work calendar' }, { name: 'url', label: 'iCal URL', type: 'url', required: true }, { name: 'color', label: 'Colour', type: 'chips', options: ['#257de0', '#f47230', '#00b894', '#6a4ce2', '#ec4647'].map((c) => ({ value: c, label: ' ', color: c })) }],
-      initial: { color: '#257de0' },
-    });
-    if (!v) return;
-    try { const r = await api('/integrations/feeds', { body: v }); toast(`Imported: ${r.status}`); load(); syncNow(); } catch (e) { toast((e as Error).message); }
-  };
-
-  return (
-    <>
-      {fresh && <Card><Secret label={fresh.label} value={fresh.value} /><div className="row" style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFresh(null)}>I’ve saved it</button></div></Card>}
-
-      <Card title="Calendars" action={<button className="btn sm" onClick={newFeed}>Import calendar</button>}>
-        <Row title="Show Cairn in your calendar app" desc="Events, dated tasks and bill due dates as a read-only subscription (Google, Apple, Outlook).">
-          <button className="btn sm" onClick={() => newToken('calendar')}>Create subscription link</button>
-        </Row>
-        {feeds.map((f) => (
-          <Row key={f.id} title={f.name} desc={`${f.last_status ?? 'not synced'}${f.last_synced_at ? ` · ${relTime(Number(f.last_synced_at))}` : ''}`}>
-            <div className="row">
-              <button className="btn sm" onClick={async () => { const r = await api(`/integrations/feeds/${f.id}/refresh`, { body: {} }); toast(r.status); load(); syncNow(); }}>Refresh</button>
-              <button className="btn sm ghost danger" onClick={async () => { if (await confirmDialog(`Remove ${f.name}?`, { detail: 'Its imported events are removed from Cairn.', confirmLabel: 'Remove' })) { await api(`/integrations/feeds/${f.id}`, { method: 'DELETE' }); load(); syncNow(); } }}>Remove</button>
-            </div>
-          </Row>
-        ))}
-        {!feeds.length && <p className="small muted">Imported calendars refresh every few hours when the cron runs, or on demand.</p>}
-      </Card>
-
-      <Card title="API tokens" action={<button className="btn sm" onClick={() => newToken()}>New token</button>}>
-        {tokens.length ? (
-          <div className="table-wrap"><table className="table">
-            <thead><tr><th>Name</th><th>Scopes</th><th>Last used</th><th /></tr></thead>
-            <tbody>{tokens.map((t) => (
-              <tr key={t.id}><td>{t.name}<div className="small mono muted">{t.prefix}…</div></td><td>{String(t.scopes).split(',').map((s) => <span key={s} className="badge" style={{ marginRight: 4 }}>{s}</span>)}</td><td>{t.last_used_at ? relTime(Number(t.last_used_at)) : 'never'}</td>
-                <td><button className="btn sm ghost danger" onClick={async () => { if (await confirmDialog(`Revoke “${t.name}”?`, { detail: 'Apps using it stop working immediately.', confirmLabel: 'Revoke' })) { await api(`/integrations/tokens/${t.id}`, { method: 'DELETE' }); load(); } }}>Revoke</button></td></tr>
-            ))}</tbody>
-          </table></div>
-        ) : <Empty>No tokens yet.</Empty>}
-        <hr className="soft" />
-        <div className="small muted" style={{ marginBottom: 6 }}>Quick capture from anything that can send HTTP (Shortcuts, Tasker, Zapier):</div>
-        <code className="code">{`curl -X POST ${origin()}/api/v1/capture \\
-  -H "Authorization: Bearer ck_…" -H "Content-Type: application/json" \\
-  -d '{"type":"task","text":"Call the bank","time":"15:00"}'`}</code>
-        <p className="small muted">Types: task, reminder, expense, grocery, note, event. Full reference in <b>docs/API.md</b>.</p>
-      </Card>
-
-      <Card title="Webhooks" action={<button className="btn sm" onClick={newHook}>New webhook</button>}>
-        {hooks.length ? hooks.map((h) => (
-          <Row key={h.id} title={h.name} desc={<>{h.url}<br />{h.collections} · last: {h.last_status ?? 'never sent'}</>}>
-            <div className="row">
-              <Switch checked={Boolean(h.active)} onChange={async (v) => { await api(`/integrations/webhooks/${h.id}`, { method: 'PATCH', body: { active: v } }); load(); }} label="Active" />
-              <button className="btn sm" onClick={async () => { const r = await api(`/integrations/webhooks/${h.id}/test`, { body: {} }); toast(`Ping → ${r.status}`); load(); }}>Test</button>
-              <button className="btn sm ghost danger" onClick={async () => { await api(`/integrations/webhooks/${h.id}`, { method: 'DELETE' }); load(); }}>Delete</button>
-            </div>
-          </Row>
-        )) : <Empty>Send changes to Zapier, Make, n8n, Slack, Discord or your own service.</Empty>}
-      </Card>
-    </>
-  );
-}
-
-// ─── Data & sync ────────────────────────────────────────────────────────────
+// ─── Data & sync ─────────────────────────────────────────────────────────────
 
 function DataSync() {
   const s = useSync();
+  const vault = useVault();
   const [cursor, setCursor] = useState<number>();
   useEffect(() => { idb.getMeta<number>('cursor').then(setCursor); }, [s.lastSyncAt]);
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ app: 'cairn', version: 1, exportedAt: new Date().toISOString(), data: snapshot() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'cairn', version: 2, exportedAt: new Date().toISOString(), data: snapshot() }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `cairn-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -407,14 +319,18 @@ function DataSync() {
       <Card title="Sync">
         <Row title="Status" desc={s.error ?? (s.lastSyncAt ? `Last synced ${relTime(s.lastSyncAt)}` : 'Not synced yet')}><span className="badge">{s.status}{s.pending ? ` · ${s.pending} pending` : ''}</span></Row>
         <Row title="Sync now"><button className="btn" onClick={() => syncNow().then(() => toast('Synced'))}>Sync</button></Row>
-        <Row title="Server" desc={isNative ? 'Change it by signing out.' : 'This website.'}><span className="mono small">{origin()}</span></Row>
+        <Row title="Encryption" desc={vault.serverEnabled ? 'End-to-end: only your devices can read your data.' : 'In transit (HTTPS) and at rest on the database. Turn on end-to-end under Security.'}><span className={`badge ${vault.serverEnabled ? 'done' : ''}`}>{vault.serverEnabled ? 'end-to-end' : 'standard'}</span></Row>
+        <Row title="Server" desc={isNative ? 'Change it by signing out.' : 'This website.'}><span className="mono small">{isNative ? apiBase() : location.origin}</span></Row>
         <Row title="This device" desc={`${platform} · id ${deviceId()} · ${totalRecords()} records · cursor ${cursor ?? 0}`}><span /></Row>
+        <Row title="Upload everything again" desc="Re-sends every record from this device. Use if another device is missing data.">
+          <button className="btn" onClick={async () => { await touchAll(); await syncNow(); toast('Re-uploaded'); }}>Re-upload</button>
+        </Row>
         <Row title="Rebuild local copy" desc="Re-downloads everything from the server. Use if this device looks out of date.">
           <button className="btn" onClick={async () => {
             if (s.pending && !(await confirmDialog(`${s.pending} changes haven’t synced yet`, { detail: 'They will be lost. Sync first if you can.', confirmLabel: 'Rebuild anyway', danger: true }))) return;
-            const verifier = await idb.getMeta('verifier');
+            const keep = await Promise.all(['verifier', 'localEnc', 'vaultKey', 'vaultEnabled', 'userId'].map(async (k) => [k, await idb.getMeta(k)] as const));
             await wipeLocal();
-            if (verifier) await idb.setMeta('verifier', verifier);
+            for (const [k, v] of keep) if (v !== undefined) await idb.setMeta(k, v);
             await resetCursor();
             await syncNow();
             toast('Local copy rebuilt');
@@ -422,25 +338,34 @@ function DataSync() {
         </Row>
       </Card>
       <Card title="Backup">
-        <Row title="Export everything" desc="A JSON file with all your data."><button className="btn" onClick={exportJson}>Export JSON</button></Row>
+        <Row title="Export everything" desc="A JSON file with all your data (unencrypted, so keep it safe)."><button className="btn" onClick={exportJson}>Export JSON</button></Row>
         <Row title="Import a backup" desc="Merges a Cairn JSON export into your data."><button className="btn" onClick={importJson}>Import JSON</button></Row>
+        <Row title="Import from other apps" desc="Todoist, Notion, Markdown notes, bank CSVs."><button className="btn" onClick={() => navigate('settings?tab=integrations')}>Open</button></Row>
       </Card>
     </>
   );
 }
 
 function About() {
+  const [health, setHealth] = useState<any>(null);
+  useEffect(() => { api('/health').then(setHealth).catch(() => {}); }, []);
   return (
-    <Card title="Cairn">
-      <p>A calm, local-first planner. Your data is stored on each device first and synced through your own Turso database.</p>
-      <ul className="small muted" style={{ lineHeight: '22px' }}>
-        <li><b>User guide:</b> docs/USER_GUIDE.md</li>
-        <li><b>Deploy & configure:</b> docs/DEPLOYMENT.md</li>
-        <li><b>Android app:</b> docs/ANDROID.md</li>
-        <li><b>API, webhooks & recipes:</b> docs/API.md</li>
-        <li><b>Security model:</b> docs/SECURITY.md</li>
-      </ul>
-      <p className="small muted">Keyboard: <kbd>Ctrl/⌘ K</kbd> search & quick add · <kbd>Ctrl/⌘ Shift L</kbd> lock.</p>
-    </Card>
+    <>
+      <Card title="Cairn" meta={`v${__APP_VERSION__}`}>
+        <p>A calm, local-first planner. Everything is saved on your device first and syncs across your phone and the web.</p>
+        <ul className="small muted" style={{ lineHeight: '22px' }}>
+          <li>Your data works offline and syncs when you’re back online.</li>
+          <li>Optional end-to-end encryption, passkeys and two-step verification.</li>
+          <li>No ads, no trackers, no selling data. See <a className="link" href="#/privacy">Privacy</a> and <a className="link" href="#/terms">Terms</a>.</li>
+          {!isNative && <li>Get the Android app on the <a className="link" href="#/download">download page</a>.</li>}
+        </ul>
+        <p className="small muted">Keyboard: <kbd>Ctrl/⌘ K</kbd> search & quick add · <kbd>Ctrl/⌘ Shift L</kbd> lock.</p>
+      </Card>
+      {health && (
+        <Card title="Server">
+          <Row title="Status" desc={`Email ${health.email ? 'on' : 'off'} · Google ${health.google ? 'on' : 'off'} · Telegram bot ${health.telegramBot ? 'on' : 'off'} · Sign-ups ${health.signups ? 'open' : 'closed'}`}><span className="badge done">online</span></Row>
+        </Card>
+      )}
+    </>
   );
 }

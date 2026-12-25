@@ -1,69 +1,98 @@
 # The Android app
 
-The Android app is the same Cairn interface packaged with [Capacitor](https://capacitorjs.com). It is **local-first**:
+The Android app is the same Cairn interface, packaged with [Capacitor](https://capacitorjs.com) and given a few native extras. It is **local-first**:
 
-- All your data lives **on the phone** (IndexedDB inside the app). The app opens and works fully with no internet: add tasks, tick habits, log money, write notes.
-- Every change goes into an **outbox**. When the phone is online, changes upload within about a second, and changes made on other devices download. Sync also runs on launch, on reconnect, when the app comes to the foreground, and every minute while open.
-- Notifications are **scheduled with Android itself**, so reminders, events, timed tasks, the morning brief, the evening check-in and bill alerts fire even when the app is closed and the phone is offline.
-- The status pill at the top shows *Synced*, *Syncing*, *Offline · N to sync* or *Sync issue*.
+- **Your data lives on the phone.** The app works fully with no internet.
+- **Changes sync in the background.** Each change goes to an outbox and uploads within about a second whenever you're online. Changes from your other devices download at the same time.
+- **Reminders fire even when Cairn is closed or the phone is offline.** They are scheduled with Android itself. This covers:
+  - reminders, events and timed tasks
+  - the morning brief and evening check-in
+  - bills and birthdays
+  - the end of a focus session
+- **Home-screen widget.** Shows today's progress and the next five items. Tap it to open Cairn.
+- **Share → Cairn.** Share text or a link from any app. Cairn asks whether to save it as a task, reminder, note, groceries, a journal line, or a read/watch-later item.
 
-## Install the ready-made APK
+## Install
 
-A debug APK is produced at `android/app/build/outputs/apk/debug/app-debug.apk`.
+The easiest way is the website's **Download** page (`https://<your-site>/#/download`). It always points at the newest release on GitHub, shows the SHA-256 and has a QR code for your phone.
 
-1. Copy it to the phone (USB, Drive, Telegram to yourself…), or with USB debugging on: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
-2. Open it and allow “Install unknown apps” for the app you opened it from.
-3. Launch **Cairn**. On the sign-in screen enter your **server address** (e.g. `https://your-app.vercel.app`) and your password.
-4. Allow notifications when asked (or later in *Settings → Notifications → Allow*).
+1. Download the APK on the phone and open it.
+2. Allow "Install unknown apps" for your browser or file manager when Android asks.
+3. Open **Cairn**, then sign in or create an account. The server address is already set for official builds.
+   - For your own server, tap the address on the sign-in screen and enter `https://your-domain`.
+4. Allow notifications when asked, or later in Settings → Notifications.
+5. Long-press the home screen → **Widgets** → **Cairn · Today** to add the widget.
+
+Updates install over the old version and keep your data, as long as both are signed with the same key.
+
+## Releases (GitHub Actions)
+
+`.github/workflows/android-release.yml` runs on every `v*` tag. It:
+
+1. builds the web app in native mode, with `VITE_API_BASE` set from the `CAIRN_URL` repository variable;
+2. runs `cap sync`;
+3. builds a release APK signed with your keystore;
+4. publishes `cairn-<version>.apk` and a `.sha256` file on the GitHub release.
+
+`versionName` comes from the tag. `versionCode` is calculated as `major*10000 + minor*100 + patch`.
+
+Setup (signing key and secrets): [DEPLOYMENT.md § 5](DEPLOYMENT.md#5-android-app--the-download-page).
 
 ## Build it yourself
 
-Requirements: Node 20+, **JDK 21**, Android SDK (platform 37 is downloaded automatically by Gradle if missing).
+You need Node 20+, **JDK 21** and the Android SDK. Gradle downloads platform 37 if it's missing.
 
 ```bash
-# optional: bake in your server address so you don't type it on first launch
-echo "VITE_API_BASE=https://your-app.vercel.app" >> .env
-
-npm run android:sync          # build web assets (native mode) + copy into android/
+echo "VITE_API_BASE=https://your-domain" >> .env   # the server the app uses by default
+npm run android:sync          # web build (native mode) + copy into android/
 npm run android:build         # → android/app/build/outputs/apk/debug/app-debug.apk
-npm run android:open          # or open in Android Studio to run on a device/emulator
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On Windows, set `JAVA_HOME` to a JDK 21 first, for example
-`$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21…"` (PowerShell).
+On Windows (PowerShell), set `$env:JAVA_HOME` to a JDK 21 first.
 
-### A release (signed) build
-
-For an APK you keep for a long time, sign it with your own key:
+Signed release build:
 
 ```bash
-keytool -genkey -v -keystore cairn.jks -alias cairn -keyalg RSA -keysize 2048 -validity 10000
-cd android && ./gradlew assembleRelease
-# then sign: apksigner sign --ks ../cairn.jks app/build/outputs/apk/release/app-release-unsigned.apk
+$env:CAIRN_KEYSTORE="C:\keys\cairn-release.jks"; $env:CAIRN_KEYSTORE_PASSWORD="…"
+$env:CAIRN_KEY_ALIAS="cairn"; $env:CAIRN_KEY_PASSWORD="…"
+cd android; ./gradlew assembleRelease   # → app/build/outputs/apk/release/app-release.apk
 ```
 
-Keep `cairn.jks` and its password safe and out of git. Updates must be signed with the same key.
+Android only installs an update if it's signed with the same key as the installed app. If you switch from a debug build to a release build (or the reverse), uninstall first. Your data is safe on the server and downloads again when you sign in.
 
-## Updating the app
+## Native pieces
 
-Any time you change the web code: `npm run android:sync` then rebuild/reinstall. Installing over the old version keeps all local data.
+| File | What it does |
+|---|---|
+| `android/app/src/main/java/app/cairn/planner/CairnBridgePlugin.java` | `updateWidget` saves today's summary for the widget. `getSharedText` and the `share` event pass shared text to the web app |
+| `…/CairnWidget.java` + `res/layout/widget_cairn.xml` | The home-screen widget. Light and dark versions; it refreshes when data changes and every 30 minutes |
+| `AndroidManifest.xml` | Share intent (`SEND text/plain`), widget receiver, backups disabled |
+| `src/lib/native.ts` | The web side of the bridge |
 
 ## How it behaves
 
 | Situation | What happens |
 |---|---|
-| No internet | Everything works. Changes queue up (“Offline · 3 to sync”) and upload automatically later |
-| Same item edited on phone and laptop while one was offline | The most recent edit wins for that item (per-record last-write-wins, with server-corrected clocks) |
-| App left idle | Locks after the time set in *Settings → Security* (default 15 min). Unlock needs your password, and works offline |
-| *Lock when the app goes to background* | Locks as soon as you switch away |
-| Session expired on the server (idle 72 h / 30 days) | Data stays on the phone; you are asked to sign in again and sync continues |
-| 5 wrong unlock attempts | The local unlock is disabled and a full online sign-in is required |
-| Back button | Returns to Today, then minimises the app |
+| No internet | Everything works. Changes queue up ("Offline · 3 to sync") and upload later |
+| The same item edited on two devices while one was offline | The most recent edit wins for that item (per-record last-write-wins, with clocks corrected by the server) |
+| App lock passcode set | Cairn locks after the idle time you chose, or when it goes to the background if you turn that on. It unlocks offline with the passcode |
+| "Encrypt data on this device" on | The local copy is encrypted, and Cairn asks for the passcode on every start |
+| 8 wrong passcodes | The local copy is erased. Sign in again and it downloads from the server |
+| End-to-end vault on | Enter the vault passphrase once on this phone. After that it works as usual |
+| Session expired (idle 72 h / 30 days) | Data stays on the phone. You're asked to sign in again, then sync continues |
+| Back button | Goes back to Today, then minimises the app |
 
-## Permissions it uses
+## Permissions
 
-`INTERNET` (sync), `POST_NOTIFICATIONS` (alerts), `SCHEDULE_EXACT_ALARM` + `WAKE_LOCK` + `RECEIVE_BOOT_COMPLETED` (on-time notifications that survive reboots). The app has no ads, analytics or third-party trackers.
+| Permission | Why |
+|---|---|
+| `INTERNET` | Sync |
+| `POST_NOTIFICATIONS` | Alerts |
+| `SCHEDULE_EXACT_ALARM`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | On-time reminders that survive a reboot |
 
-## iPhone?
+The app has no ads, analytics or trackers.
 
-The same code can build an iOS app (`npx cap add ios`) on a Mac with Xcode. Until then, open the website in Safari and use **Share → Add to Home Screen**: it runs as an offline-capable app (PWA).
+## iPhone
+
+The same code can build an iOS app (`npx cap add ios`) on a Mac with Xcode. Until then, open the website in Safari and use **Share → Add to Home Screen**. It runs as an offline-capable web app.

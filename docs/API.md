@@ -1,15 +1,37 @@
 # API & integrations
 
-Cairn can talk to other apps in four ways:
+Cairn talks to other apps in these ways (all managed in **Settings → Integrations**):
 
 | Way | Direction | Use it for |
 |---|---|---|
-| **REST API** with personal tokens | in & out | Shortcuts, Tasker, Zapier, Make, n8n, Home Assistant, scripts |
-| **Quick capture** endpoint | in | One-tap “add task / expense / grocery / note” from anywhere |
-| **Webhooks** | out | React to changes: post to Slack/Discord, log to a sheet… |
-| **Calendar** (iCal) | in & out | Show Google/Outlook/Apple calendars in Cairn, and Cairn in them |
+| **Google Calendar** | two-way | Your Google events in Cairn, and Cairn events in Google |
+| **Telegram bot** | in & out | Add things by chatting. Get reminders and `/today` |
+| **Quick capture** | in | One tap "add task / expense / grocery / journal" from Shortcuts, Tasker, Zapier… |
+| **REST API** with personal tokens | in & out | Scripts, n8n, Home Assistant, dashboards |
+| **Webhooks** | out | React to changes: Slack/Discord posts, spreadsheet rows… |
+| **Calendar feeds** (iCal) | in & out | Show any calendar in Cairn, and Cairn in any calendar app |
+| **Imports** | in | Todoist and Notion CSV, Markdown notes, bank CSVs (on the device) |
+| **Android** | in | Share → Cairn from any app; home-screen widget |
 
-Everything is managed in **Settings → Integrations**.
+> With **end-to-end encryption** (the vault) on, the server can't read your data. Google sync, the Telegram bot, the API, webhooks and feeds then return `403 vault_enabled`. Imports and the Android features keep working.
+
+## Quick-add grammar
+
+The command palette (**Ctrl/⌘ K**), the Telegram bot and `POST /v1/capture` all understand the same short commands:
+
+| Prefix | Creates | Example |
+|---|---|---|
+| `t` (or nothing) | task | `t call the bank tomorrow 3pm` |
+| `r` | reminder (with a time = notification) | `r take meds 21:00` |
+| `e` | expense | `e 250 lunch with Sam` |
+| `g` | grocery item (newest list) | `g oat milk` |
+| `n` | notebook page | `n gift ideas for mum` |
+| `j` | adds a line to today's journal | `j quiet, good day` |
+| `w` | water glasses | `w 2` |
+| `b` | reading/watch list | `b Project Hail Mary` |
+| `ev` | calendar event | `ev dentist fri 10:30` |
+
+Dates: `today`, `tomorrow`, weekday names (`fri`, `monday`), `2026-03-04`. Times: `17:30`, `5pm`, `5:30pm`.
 
 ## Tokens
 
@@ -21,7 +43,13 @@ Create one token per app (**Settings → Integrations → New token**) and give 
 | `write` | create/update/delete + capture (implies read) |
 | `calendar` | the `calendar.ics` feed only |
 
-Tokens look like `ck_…`, are shown **once**, are stored only as a SHA-256 hash, can expire, and can be revoked any time. Send them as `Authorization: Bearer ck_…`.
+About tokens:
+- They look like `ck_…` and are shown **once**.
+- Only a SHA-256 hash is stored.
+- They can expire and can be revoked at any time.
+- Each one is rate-limited (default 120 requests per minute).
+
+Send them as `Authorization: Bearer ck_…`.
 
 Base URL: `https://<your-site>/api`
 
@@ -30,6 +58,12 @@ Base URL: `https://<your-site>/api`
 ### `POST /v1/capture`: quick add
 
 ```bash
+# natural text, same grammar as the command palette
+curl -X POST https://<site>/api/v1/capture \
+  -H "Authorization: Bearer ck_…" -H "Content-Type: application/json" \
+  -d '{"text":"e 120 coffee"}'
+
+# or explicit fields
 curl -X POST https://<site>/api/v1/capture \
   -H "Authorization: Bearer ck_…" -H "Content-Type: application/json" \
   -d '{"type":"task","text":"Call the bank","time":"15:00","priority":"high"}'
@@ -37,6 +71,7 @@ curl -X POST https://<site>/api/v1/capture \
 
 | `type` | Fields (all optional except `text`/`amount`) |
 |---|---|
+| *(none)* or `quick` | `text` parsed with the quick-add grammar above. Plain text becomes a task |
 | `task` | `text`, `date` (YYYY-MM-DD, default today), `time` (HH:MM), `priority` (`high` `medium` `low` `none`) |
 | `reminder` | `text`, `remindAt` (epoch ms) |
 | `expense` | `amount` (required), `text` (note), `category` (category id), `date` |
@@ -61,13 +96,13 @@ PATCH  /v1/{collection}/{id}            → merge fields
 DELETE /v1/{collection}/{id}
 ```
 
-Collections: `settings, checks, schedule, dayLogs, trackers, habits, reminders, tasks, events, groceryLists, groceryItems, meals, selfcareDays, selfcareSteps, products, workoutTypes, workouts, pages, expenses, incomes, bills, moneyCategories, rules`.
+Collections: `settings, checks, schedule, dayLogs, trackers, habits, reminders, tasks, events, groceryLists, groceryItems, meals, selfcareDays, selfcareSteps, products, workoutTypes, workouts, pages, expenses, incomes, bills, moneyCategories, rules, focus, goals, reviews, sleep, cycles, recipes, journal, media, countdowns, people`.
 
 Main fields by collection:
 
 | Collection | Fields |
 |---|---|
-| `tasks` | `title, date, time, priority, done, doneAt, project, estimate, notes` |
+| `tasks` | `title, date, time, priority, done, doneAt, project, estimate, notes, repeat (daily/weekdays/weekly/biweekly/monthly/yearly)` |
 | `events` | `title, date, start, end, allDay, location, notes, highlight` |
 | `reminders` | `text, done, remindAt` |
 | `expenses` | `amount, note, date, category` |
@@ -78,9 +113,19 @@ Main fields by collection:
 | `schedule` | `time, title, note, days[0-6], date (one-off), skipDates[]` |
 | `habits` / `trackers` | `name, target / note, archived` |
 | `checks` | id `kind:refId:YYYY-MM-DD` (or `bill:id:YYYY-MM`); `done` |
-| `dayLogs` | id `YYYY-MM-DD`; `mood (0–4), energy (1–5), water, note, label` |
+| `dayLogs` | id `YYYY-MM-DD`; `mood (0–4), energy (1–5), stress, water, caffeine, symptoms[], weight, steps, flow, note, label` |
 | `workouts` | `typeId, date, time, duration, status (planned/done/skipped), notes` |
 | `pages` | `title, html, drawing, pinned` |
+| `focus` | `date, minutes, taskId, startedAt` |
+| `goals` | `title, why, due, milestones[{id,text,done}], done` |
+| `reviews` | id = week start; `wins, hard, next, rating` |
+| `sleep` | id = wake date; `bed, wake, hours, quality (1–5)` |
+| `cycles` | `start, end, notes` |
+| `journal` | id `YYYY-MM-DD`; `text, prompt, gratitude[3], photos[] (data URLs), words` |
+| `recipes` | `title, minutes, servings, tags, ingredients (one per line), steps, url` |
+| `media` | `title, creator, kind (book/film/show/podcast/game/other), status (want/doing/done), progress, rating, finishedAt, notes` |
+| `countdowns` | `title, date, emoji, mode (down/up)` |
+| `people` | `name, kind (birthday/anniversary), date (YYYY-MM-DD or MM-DD), remind, ideas` |
 
 Changes made through the API reach every device on its next sync.
 
@@ -119,19 +164,69 @@ function verify(req, rawBody, secret) {
 
 Delivery is best-effort with a 5-second timeout; the last status shows in Settings. Use **Test** to send a `ping`.
 
+## Google Calendar
+
+Once the server has Google credentials (see [DEPLOYMENT.md § 6](DEPLOYMENT.md#6-google-calendar-optional)), anyone can connect their own account under **Settings → Integrations → Google Calendar**.
+
+- **Pull.** New and changed Google events since the last sync arrive in Cairn. Recurring events are expanded, and cancelled events are removed.
+- **Push** (can be turned off). Events you create, edit or delete in Cairn are written to the chosen Google calendar. Imported Google events keep their link, so edits go back to the same event.
+- **When it runs:** whenever events change in Cairn, when you press **Sync now**, and on every cron tick.
+- **Disconnecting** revokes Cairn's access. You choose whether to keep the copied events.
+
+## Telegram bot
+
+With the shared bot configured (see [DEPLOYMENT.md § 7](DEPLOYMENT.md#7-telegram-bot-optional)), go to **Settings → Integrations → Telegram bot → Link Telegram** and press **Start** in Telegram. From then on:
+
+- Any message uses the quick-add grammar: `buy milk`, `r call mum 6pm`, `e 250 lunch`, `g eggs`, `j felt good today`, `w 2`.
+- `/today` shows your day.
+- `/help` lists the commands.
+- `/unlink` disconnects the chat.
+- Reminders, the morning brief and birthdays arrive there when Telegram is switched on under Notifications.
+
+A self-hosted alternative still works too: **Notifications → Push from the server → Telegram → Own bot**, using your bot token and chat id. That route is for notifications only.
+
+## Account endpoints (for your own clients)
+
+The web and Android apps use these endpoints. They are listed here for completeness. All of them live under `/api/auth`, are JSON, and on the web need the `X-Cairn-Client: 1` header.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /signup` `{email, password, name?, acceptTerms}` | Create an account (a verification email follows) |
+| `POST /login` `{email, password}` | → session, or `{needs2fa, ticket}` → `POST /login/2fa {ticket, code}` |
+| `POST /passkey/login/options` → `/passkey/login/verify` | Passkey sign-in |
+| `POST /password/forgot`, `/password/reset` | Reset by email |
+| `GET /session`, `GET /me`, `PATCH /me` | Current account |
+| `GET /sessions`, `DELETE /sessions/:id`, `POST /sessions/revoke-others` | Devices |
+| `POST /2fa/setup` → `/2fa/enable`, `/2fa/disable`, `/2fa/recovery-codes` | Two-step verification |
+| `GET/PUT/DELETE /vault` | The wrapped vault key (the server never sees the passphrase) |
+| `POST /account/delete` `{password, code?, confirm:"DELETE"}` | Delete everything |
+
+Native clients get `{ token }` back and send `Authorization: Bearer cs_…`.
+
 ## Importing calendars
 
-**Settings → Integrations → Import calendar** and paste a secret iCal address:
+**Settings → Integrations → Calendar feeds → Import by link** and paste a secret iCal address:
 - **Google:** Calendar settings → *Integrate calendar* → **Secret address in iCal format**
 - **Outlook.com:** Settings → Calendar → Shared calendars → *Publish a calendar* → ICS link
 - **iCloud:** share the calendar publicly → copy the `webcal://` link
 
 Imported events appear in Calendar and Today with a coloured edge and are read-only. They refresh when the cron runs (every 3 h at most) or with **Refresh**. Recurring events are expanded for daily/weekly/monthly/yearly rules (`INTERVAL`, `COUNT`, `UNTIL`); exotic rules (e.g. `BYDAY` sets) show their first occurrence only.
 
+## Imports
+
+These run on your device, under **Settings → Integrations → Import from other apps**:
+
+| Source | How to export | What arrives |
+|---|---|---|
+| **Todoist** | Project → ⋯ → *Export as a template* → CSV | Tasks with priority, due date and simple repeats. The project name becomes the tag |
+| **Notion** database | ⋯ → *Export* → Markdown & CSV | Rows with Name/Title, Date, Status/Done, Priority, Tags become tasks |
+| **Notion / Obsidian pages** | Export as Markdown | Each `.md` file becomes a Notebook page (headings, lists, checkboxes, links) |
+| **Bank / spending app** | CSV with Date, Amount, Description | Expenses. Category is matched by name, otherwise "Other" |
+
 ## Recipes
 
-**iPhone / iPad Shortcuts: “Add task”**
-1. *Ask for Input* (Text) → *Get Contents of URL*: `https://<site>/api/v1/capture`, Method **POST**, Headers `Authorization: Bearer ck_…`, Request Body **JSON** `type = task`, `text = Provided Input`.
+**iPhone / iPad Shortcuts: "Add to Cairn"**
+1. *Ask for Input* (Text) → *Get Contents of URL*: `https://<site>/api/v1/capture`, Method **POST**, Headers `Authorization: Bearer ck_…`, Request Body **JSON** `text = Provided Input`.
 2. Add to Home Screen or say “Hey Siri, add task”.
 
 **Android Tasker / HTTP Shortcuts app: “Log expense”**
@@ -155,4 +250,4 @@ rest:
 
 ## Errors
 
-JSON `{ "error": "<code>", "message"?: "…" }` with status `400` (bad input), `401` (missing/invalid token), `403` (scope), `404`, `413` (body > 8 MB), `429` (sign-in lockout), `500`.
+JSON `{ "error": "<code>", "message"?: "…" }` with status `400` (bad input), `401` (missing/invalid token), `403` (scope, or `vault_enabled`), `404`, `413` (body > 8 MB), `429` (lockout or rate limit), `500`.

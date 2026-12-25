@@ -1,0 +1,117 @@
+# Builds the Android app and publishes it on GitHub Releases, where the website's
+# Download page (/#/download) picks it up.
+#
+# Trigger: push a tag like v2.0.0  (git tag v2.0.0 && git push origin v2.0.0)
+#          or run it by hand from the Actions tab.
+#
+# Repository settings → Secrets and variables → Actions:
+#   Variables:  CAIRN_URL                 https://your-cairn.vercel.app (the server the app talks to)
+#   Secrets:    ANDROID_KEYSTORE_BASE64   base64 of your release .jks (optional, but needed for updates)
+#               ANDROID_KEYSTORE_PASSWORD
+#               ANDROID_KEY_ALIAS
+#               ANDROID_KEY_PASSWORD
+# Without the keystore secrets the workflow publishes a debug-signed APK instead.
+name: Android release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name (e.g. 2.0.1)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from tag
+        id: v
+        run: |
+          NAME="${{ github.event.inputs.version }}"
+          if [ -z "$NAME" ]; then NAME="${GITHUB_REF_NAME#v}"; fi
+          IFS=. read -r MA MI PA <<< "${NAME%%-*}"
+          CODE=$(( ${MA:-0} * 10000 + ${MI:-0} * 100 + ${PA:-0} ))
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37'
+
+      - run: npm ci
+
+      - name: Build web app for the device
+        env:
+          VITE_API_BASE: ${{ vars.CAIRN_URL || secrets.CAIRN_URL }}
+        run: |
+          if [ -z "$VITE_API_BASE" ]; then echo "::warning::Set the CAIRN_URL repository variable so the app knows its server"; fi
+          npm run build:native
+          npx cap sync android
+
+      - name: Decode keystore
+        id: ks
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          CAIRN_VERSION_NAME: ${{ steps.v.outputs.name }}
+          CAIRN_VERSION_CODE: ${{ steps.v.outputs.code }}
+          CAIRN_KEYSTORE: ${{ steps.ks.outputs.path }}
+          CAIRN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CAIRN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CAIRN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$CAIRN_KEYSTORE" ]; then
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/cairn-${CAIRN_VERSION_NAME}.apk"
+          else
+            echo "::warning::No signing keystore configured; publishing a debug-signed APK"
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/cairn-${CAIRN_VERSION_NAME}.apk"
+          fi
+          cd "$RUNNER_TEMP"
+          sha256sum "cairn-${CAIRN_VERSION_NAME}.apk" > "cairn-${CAIRN_VERSION_NAME}.apk.sha256"
+          cat "cairn-${CAIRN_VERSION_NAME}.apk.sha256"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: Cairn ${{ steps.v.outputs.name }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            ${{ runner.temp }}/cairn-${{ steps.v.outputs.name }}.apk
+            ${{ runner.temp }}/cairn-${{ steps.v.outputs.name }}.apk.sha256

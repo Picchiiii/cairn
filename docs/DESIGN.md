@@ -4,6 +4,32 @@ Cairn follows the **Vercel-minimal** brief (monochrome ink, Geist, pill controls
 
 Tokens live in `src/styles.css` (`:root` / `[data-theme='dark']`).
 
+## Themes
+
+Appearance is set per device (`src/lib/theme.ts`, stored in `localStorage` as `cairn.appearance`) and applied as attributes on `<html>`:
+
+| Attribute | Values | Effect |
+|---|---|---|
+| `data-theme` | `light` / `dark` (resolved from mode, with *system* following the OS) | Base ink and surfaces |
+| `data-palette` | `paper` (default), `sage`, `rose`, `ocean`, `sand`, `lilac`, `contrast` | Re-tints canvas, surfaces, borders, inks and the default accent. Each has a light and a dark block |
+| `--accent` / `--on-accent` | 8 swatches, each with a light and a dark value chosen for ≥ 4.5:1 contrast with its text | Buttons, active pills, links, focus |
+| `--ui-scale` | 0.85–1.3 | Text size (`zoom` on `body`) |
+| `data-density` | `comfortable` / `compact` | `--pad` and `--gap` used by cards, grids and stacks |
+| `data-motion` | `full` / `reduced` | Turns off animations (the OS reduce-motion setting is always respected too) |
+
+Rules for new palettes:
+- Keep the structure: canvas → surface → surface-2/3 → border → ink-1…4.
+- Keep body text at ≥ 7:1 and secondary ink at ≥ 4.5:1 on the surface.
+- Chart slots and status colours do **not** change with the palette, so meanings stay stable.
+- *High contrast* drops shadows and uses a 3px solid focus ring.
+
+## Layout
+
+- **Desktop:** a 236px sidebar grouped into Plan, Body, Mind and Life, with quick add (⌘K) at the top and the account and sync status at the bottom.
+- **Phone (< 820px):** a top bar plus a floating glass bottom bar with four chosen sections and **More**, which opens a grid sheet.
+- **Public pages** (landing, download, legal) use a centred 1120px column, a glass top nav and hairline feature grids.
+- **Auth** uses a split layout: a brand panel with the stone cairn on the left and the form on the right. Below 860px it collapses to the form only.
+
 ## Colour
 
 | Role | Light | Dark | Use |

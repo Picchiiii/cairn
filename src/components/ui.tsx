@@ -11,7 +11,7 @@ export function Card(props: { title?: ReactNode; meta?: ReactNode; action?: Reac
     <section className={`card ${props.className ?? ''}`} id={props.id}>
       {(props.title || props.meta || props.action) && (
         <header className="card-head">
-          {typeof props.title === 'string' ? <h2>{props.title}</h2> : props.title}
+          {props.title != null && props.title !== false && <h2>{props.title}</h2>}
           {props.meta !== undefined && <span className="meta">{props.meta}</span>}
           {props.action && <div style={{ marginLeft: props.meta === undefined ? 'auto' : 0 }}>{props.action}</div>}
         </header>

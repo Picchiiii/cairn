@@ -1,64 +1,147 @@
 # Security
 
-Cairn holds personal data (routines, money, notes), so it is private by default and protected in layers.
+Cairn holds personal data: routines, health, a journal, money. It is private by default, protected in layers, and lets anyone who wants it go further with end-to-end encryption.
 
-## Sign-in
+## Threat model in one table
 
-| Protection | Detail |
+| Threat | Main defence |
 |---|---|
-| Password lives in the environment | `APP_PASSWORD_HASH` on the server, never in the database or the code. Hash = **scrypt** (N=2¹⁵, r=8, p=1, 16-byte salt) |
-| Constant-time checks | scrypt output compared with `timingSafeEqual`; the plain `APP_PASSWORD` fallback compares fixed-length HMACs |
-| Brute-force lockout, per IP | After 5 failures in 24 h: locked 5 min, then 10, 20, 40… up to 24 h. Every failure also costs 0.4–0.8 s |
-| Brute-force lockout, global | More than 50 failures per hour from all IPs together pauses sign-in for the hour (guards against guessing spread over many IPs) |
-| Audit log | Successful, failed and blocked sign-ins, sign-outs, token creation/revocation: *Settings → Security* |
+| Someone guesses or reuses your password | scrypt hashes, lockouts per IP, per account and globally, breached-pattern checks, passkeys, two-step verification, new-device email alerts |
+| Phishing | Passkeys are bound to the domain and can't be phished. Sign-in alerts flag unexpected access |
+| Stolen phone or laptop | Device passcode with idle lock, optional on-device encryption, wipe after 8 wrong tries, remote sign-out from another device |
+| Database leak or a curious host | Hashed tokens and sessions, secrets encrypted under `APP_SECRET`, and with the **vault** on, only ciphertext |
+| Malicious website (CSRF, XSS, clickjacking) | `SameSite=Strict` `__Host-` cookie, custom-header CSRF check, strict CSP, sanitised notebook HTML, `frame-ancestors 'none'` |
+| Abuse of the API | Scoped, expiring and revocable tokens. Rate limits per token, per user and per IP |
 
-## Sessions & timeouts
+## Accounts
+
+- **Passwords**
+  - Hashed with **scrypt** (N=2¹⁵, r=8, p=1, 16-byte salt) and compared in constant time.
+  - Unknown emails are checked against a dummy hash, so response timing doesn't reveal which emails exist.
+  - Passwords must be at least 10 characters and can't be very common or contain your email.
+- **No account enumeration.** Sign-up with an existing email and "forgot password" give the same response for any address. The real owner gets an email explaining what happened.
+- **Email verification** is required before the first sign-in (`REQUIRE_EMAIL_VERIFICATION`). Links are single-use, expire, and only their hash is stored.
+- **Lockouts**
+  - **Per IP and per account:** after 5 failures, sign-in is paused for 5 minutes. The pause doubles with each further failure, up to 24 h. Every failure also costs 0.4–0.8 s.
+  - **Globally:** more than `LOGIN_GLOBAL_MAX_PER_HOUR` failures across the service pauses sign-in for everyone.
+  - **Sign-up:** limited per IP per hour.
+- **Two-step verification** (TOTP, RFC 6238)
+  - The seed is encrypted with AES-256-GCM under `APP_SECRET`.
+  - Codes are accepted ±30 s, and **each code works only once** (replay protection).
+  - You get 10 single-use recovery codes, stored hashed.
+- **Passkeys** (WebAuthn, via SimpleWebAuthn)
+  - Bound to the domain in `APP_URL`.
+  - They need user verification, are discoverable (one-tap sign-in), and a passkey sign-in counts as two factors.
+  - Challenges expire after 5 minutes and are single-use.
+- **Password reset**
+  - The link expires in 1 hour.
+  - A reset signs out every session.
+  - A password change signs out every other session.
+- **Emails about security changes:** new-device sign-ins, password changes, 2FA on/off, and account deletion.
+- **Account deletion**
+  - Needs your password, your 2FA code (if 2FA is on) and the word DELETE.
+  - It removes every row belonging to the account.
+
+## Sessions
 
 | Layer | Default | Setting |
 |---|---|---|
-| Absolute session lifetime | 30 days | `SESSION_MAX_AGE_DAYS` |
-| Idle session timeout (server) | 72 h | `SESSION_IDLE_HOURS` |
-| Device auto-lock | 15 min | *Settings → Security* (1 min … 4 h, or never) |
-| Lock when app is backgrounded | off | Android only |
-| Manual lock | | 🔒 button or `Ctrl/⌘ Shift L` |
+| Absolute lifetime | 30 days | `SESSION_MAX_AGE_DAYS` |
+| Idle timeout (server) | 72 h | `SESSION_IDLE_HOURS` |
+| Device auto-lock | off until you set a passcode | Settings → Security & privacy → App lock |
 
-- Session tokens are 256-bit random values; only their SHA-256 is stored, so a database leak does not reveal live sessions.
-- Website: `HttpOnly`, `Secure`, `SameSite=Strict` cookie named `__Host-cairn_session` (no JavaScript access, no cross-site sending, no subdomain override).
-- Android: Bearer token kept in app-private storage, never in cookies.
-- See and revoke every signed-in device, or *Sign out all others*, in **Settings → Security**.
+- Session tokens are 256-bit random values. Only their SHA-256 is stored.
+- **Web:** the cookie is `__Host-cairn_session` with `HttpOnly`, `Secure` and `SameSite=Strict`.
+- **Android:** a Bearer token is kept in the app's private storage.
+- You can review and revoke every device. "Sign out all others" is one tap.
+- The activity log records sign-ins (with method), failures, lockouts, 2FA and passkey changes, password changes and integration changes.
 
-**Device lock** works offline: at sign-in the app stores a **PBKDF2-SHA-256 (210 000 iterations)** verifier of your password in the app's private storage. After 5 wrong local attempts that verifier is deleted and a full online sign-in is required.
+## On the device
 
-## Web protections
+- **App lock passcode** (opt-in): a PIN or phrase that unlocks Cairn on this device, even offline.
+  - It is stored as a PBKDF2-SHA-256 verifier (310,000 iterations), never as the passcode itself.
+  - Cairn locks after the idle time you choose, or when the Android app goes to the background.
+- **Encrypt data on this device** (opt-in, needs the passcode):
+  - Every record, and the outbox, is AES-GCM encrypted in IndexedDB with a device key.
+  - That key is wrapped by your passcode.
+  - Locking forgets the key from memory.
+- **8 wrong passcodes erase the copy on the device.** Your data stays safe on the server. Sign in to download it again.
+- **Backups:** the Android app opts out of cloud backup and device transfer, so your data doesn't leak through Google backups.
+- **Sign-out options:** sign out (keeps the data), or *Sign out & erase this device*.
 
-- **CSRF:** cookie-authenticated writes must carry the `X-Cairn-Client` header, which a foreign site cannot send without a CORS preflight that Cairn rejects; plus `SameSite=Strict`.
-- **CORS:** only the Android app origins (`https://localhost`, `capacitor://localhost`) and any you list in `EXTRA_ALLOWED_ORIGINS`, without credentials.
-- **Headers** (from `vercel.json` and the API): strict Content-Security-Policy (no inline or third-party scripts, `frame-ancestors 'none'`), HSTS with preload, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `noindex`, `Cache-Control: no-store` on all API responses.
-- **Content sanitising:** notebook HTML is cleaned of scripts, frames, event handlers and `javascript:` URLs on load and paste, so content arriving through the API cannot run code.
-- **Input limits:** 8 MB per request, 1.5 MB per record, 500 changes per sync batch, whitelisted collections, validated shapes.
+## End-to-end encryption (the vault)
 
-## Integrations
+The vault is optional and set per account, under **Settings → Security & privacy**.
 
-- API tokens are scoped (`read` / `write` / `calendar`), optionally expiring, shown once, stored hashed, and revocable.
-- Webhooks are signed (HMAC-SHA256 with timestamp). Outbound URLs (webhooks, calendar feeds, ntfy) must be `https` and may not target private network ranges when deployed (basic SSRF guard).
-- Secrets for ntfy/Telegram are stored server-side only and never sent back to the browser.
-- The cron endpoint requires `Authorization: Bearer $CRON_SECRET`.
+**How it works**
 
-## Data
+1. A random 256-bit **data key** is generated on your device.
+2. That key is wrapped twice:
+   - by a key derived from your **vault passphrase** (PBKDF2-SHA-256, 600,000 iterations, random salt);
+   - by a random **recovery key** (shown once, 30 characters).
+3. The server stores only those wrapped copies.
+4. Every record is encrypted with AES-256-GCM before it leaves the device. The server stores `{ "$e": "<ciphertext>" }`.
+5. While the vault is on, the server **refuses plaintext**. A device that hasn't been unlocked can't upload readable data by mistake.
+6. Other devices ask for the passphrase (or the recovery key) once.
 
-- In transit: HTTPS everywhere (Vercel ↔ browser/app, Vercel ↔ Turso).
-- At rest: Turso encrypts its storage. On devices, data is inside the browser's/app's private storage. It is **not separately encrypted on the device**, so protect the phone itself with a screen lock. *Sign out & erase this device* wipes it.
-- No analytics, ads or third-party scripts; fonts are self-hosted.
+**What pauses while it's on.** These features need the server to read your data, so they stop:
+- Google Calendar sync
+- server reminders (ntfy and Telegram) and the Telegram bot
+- the REST API and webhooks
+- calendar feeds in and out
 
-## Known limits (single-user design)
+Device notifications, imports, export and sync keep working.
 
-- IP-based lockout relies on the hosting platform's client-IP headers (Vercel sets them); the global limit backs it up.
-- DNS-rebinding is not defended for outbound integration URLs. Only add URLs you trust.
-- One password, one owner. For multiple people, see *Scaling* in [ARCHITECTURE.md](ARCHITECTURE.md).
+**What the server can still see**
+- Your email and account settings.
+- Which collections you use and how many records each has.
+- When records change, and their approximate sizes.
 
-## Responding to a suspected leak
+**If you lose both the passphrase and the recovery key, nobody can recover your data.** Your account password can't unlock it.
 
-1. Generate a new password hash → update Vercel → redeploy.
-2. *Settings → Security → Sign out all others.*
-3. *Settings → Integrations*: revoke tokens, recreate webhooks (new secrets).
-4. Rotate `TURSO_AUTH_TOKEN` (`turso db tokens invalidate cairn`) and `CRON_SECRET`.
+- Changing the passphrase re-wraps the same data key. No data is re-uploaded.
+- Turning the vault off re-uploads everything decrypted.
+
+## Web and API hardening
+
+- **CSRF:** cookie-authenticated writes need the `X-Cairn-Client` header, on top of `SameSite=Strict`.
+- **CORS:** only the Android app origins and any you list in `EXTRA_ALLOWED_ORIGINS` are allowed, and without credentials.
+- **Headers:**
+  - a strict CSP (no inline or third-party scripts, `connect-src 'self'`)
+  - HSTS with preload
+  - `X-Frame-Options: DENY` and `nosniff`
+  - `Referrer-Policy: no-referrer`
+  - a restrictive `Permissions-Policy`
+  - `no-store` and `noindex` on every API response
+- **Content:** notebook HTML is sanitised when loaded and when pasted. Imported Markdown is escaped.
+- **Limits:**
+  - 8 MB per request, 1.5 MB per record, 500 changes per sync batch
+  - only whitelisted collections
+  - sync limited to 240 requests per minute per user, and the API to 120 per minute per token
+- **Integrations:**
+  - **Tokens** are scoped (`read`, `write`, `calendar`), can expire, are shown once and are stored hashed.
+  - **Webhooks** are HMAC-SHA256 signed.
+  - **Outbound URLs** must use `https` and can't point at private network ranges (an SSRF guard).
+  - **Google refresh tokens** are encrypted under `APP_SECRET`.
+  - **The Telegram webhook** requires the secret-token header.
+  - **The cron endpoint** requires `CRON_SECRET`.
+
+## Privacy
+
+- There are no analytics, ads or third-party scripts, and fonts are self-hosted.
+- Health and cycle data never leave your account. With the vault on, they never leave your devices unencrypted.
+- Settings → Data & sync → **Export JSON** gives you everything. Deleting the account removes it from the server.
+
+## If you suspect a leak
+
+**As a user**
+1. Change your password. This signs out every other device.
+2. Review *Signed-in devices* and the activity log.
+3. Revoke API tokens and recreate webhooks.
+4. Consider turning on two-step verification or a passkey.
+
+**As the operator**
+1. Rotate `TURSO_AUTH_TOKEN` and `CRON_SECRET`. Rotate `TELEGRAM_WEBHOOK_SECRET` and re-run `npm run telegram:setup`.
+2. Rotate `APP_SECRET` only if it leaked. This disables everyone's 2FA seeds and Google connections, and they have to set them up again.
+
+Report vulnerabilities privately through the repository's security advisories.

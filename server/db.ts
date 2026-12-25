@@ -64,7 +64,49 @@ const MIGRATIONS: string[][] = [
     `INSERT OR IGNORE INTO users (id, name, created_at) VALUES ('owner', 'Owner', unixepoch() * 1000)`,
     `INSERT OR IGNORE INTO sync_counters (user_id, seq) VALUES ('owner', 0)`,
   ],
+  // v2: accounts for anyone (email + password, passkeys, TOTP), vault mode, Google Calendar, Telegram bot.
+  [
+    `ALTER TABLE users ADD COLUMN email TEXT`,
+    `ALTER TABLE users ADD COLUMN email_verified_at INTEGER`,
+    `ALTER TABLE users ADD COLUMN password_hash TEXT`,
+    `ALTER TABLE users ADD COLUMN totp_secret TEXT`,
+    `ALTER TABLE users ADD COLUMN totp_enabled_at INTEGER`,
+    `ALTER TABLE users ADD COLUMN totp_last_step INTEGER`,
+    `ALTER TABLE users ADD COLUMN vault TEXT`,
+    `ALTER TABLE users ADD COLUMN password_changed_at INTEGER`,
+    `ALTER TABLE users ADD COLUMN disabled_at INTEGER`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS users_by_email ON users (email)`,
+    `CREATE TABLE IF NOT EXISTS passkeys (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, public_key TEXT NOT NULL, counter INTEGER NOT NULL,
+       transports TEXT, name TEXT NOT NULL, backed_up INTEGER, created_at INTEGER NOT NULL, last_used_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS passkeys_by_user ON passkeys (user_id)`,
+    `CREATE TABLE IF NOT EXISTS email_tokens (
+       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL,
+       created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER)`,
+    `CREATE TABLE IF NOT EXISTS recovery_codes (
+       user_id TEXT NOT NULL, code_hash TEXT NOT NULL, used_at INTEGER, PRIMARY KEY (user_id, code_hash))`,
+    `CREATE TABLE IF NOT EXISTS known_devices (
+       user_id TEXT NOT NULL, device_hash TEXT NOT NULL, first_seen_at INTEGER NOT NULL, PRIMARY KEY (user_id, device_hash))`,
+    `CREATE TABLE IF NOT EXISTS challenges (
+       id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, data TEXT NOT NULL,
+       attempts INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS google_accounts (
+       user_id TEXT PRIMARY KEY, email TEXT, refresh_token TEXT NOT NULL, access_token TEXT, access_expires_at INTEGER,
+       calendar_id TEXT NOT NULL DEFAULT 'primary', push_local INTEGER NOT NULL DEFAULT 1, push_cursor INTEGER NOT NULL DEFAULT 0,
+       pulled_at INTEGER, connected_at INTEGER NOT NULL, last_sync_at INTEGER, last_status TEXT)`,
+    `CREATE TABLE IF NOT EXISTS google_event_map (
+       user_id TEXT NOT NULL, cairn_id TEXT NOT NULL, gcal_id TEXT NOT NULL, PRIMARY KEY (user_id, cairn_id))`,
+    `CREATE INDEX IF NOT EXISTS gmap_by_gcal ON google_event_map (user_id, gcal_id)`,
+    `CREATE TABLE IF NOT EXISTS telegram_links (chat_id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, username TEXT, linked_at INTEGER NOT NULL)`,
+  ],
 ];
+
+/** Every table holding per-user rows, used when an account is deleted. */
+export const USER_TABLES = [
+  'records', 'sync_counters', 'sessions', 'api_tokens', 'webhooks', 'feeds', 'channels', 'notification_log',
+  'passkeys', 'email_tokens', 'recovery_codes', 'known_devices', 'challenges', 'google_accounts', 'google_event_map', 'telegram_links',
+] as const;
 
 export async function migrate(): Promise<number> {
   const c = db();

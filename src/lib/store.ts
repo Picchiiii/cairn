@@ -50,18 +50,30 @@ function emit(cols: Iterable<CollectionName>) {
   for (const l of listeners) l();
 }
 
+let lastFlush: Promise<void> = Promise.resolve();
+/** Resolves once every local write so far is on disk. */
+export const flushed = () => new Promise<void>((r) => queueMicrotask(() => lastFlush.then(() => r(), () => r())));
+
 function queueFlush() {
   if (flushQueued) return;
   flushQueued = true;
+  let release!: () => void;
+  const prev = lastFlush;
+  lastFlush = new Promise<void>((r) => (release = r));
   queueMicrotask(async () => {
+    await prev.catch(() => {});
     flushQueued = false;
     const w = pendingWrites;
     const o = pendingOutbox;
     pendingWrites = [];
     pendingOutbox = [];
-    await idb.putMany('records', w);
-    await idb.putMany('outbox', o.map((r) => ({ ...r, key: key(r.collection, r.id) })));
-    outboxCount = (await idb.getAll('outbox')).length;
+    try {
+      await idb.putMany('records', w);
+      await idb.putMany('outbox', o.map((r) => ({ ...r, key: key(r.collection, r.id) })));
+      outboxCount = await idb.count('outbox');
+    } finally {
+      release();
+    }
     for (const fn of changeHooks) fn();
   });
 }
@@ -98,7 +110,7 @@ export async function loadFromDisk() {
     if (!r.deleted) colMap(r.collection).set(r.id, { ...r.data, id: r.id, updatedAt: r.updatedAt } as Rec);
     lastStamp = Math.max(lastStamp, r.updatedAt);
   }
-  outboxCount = (await idb.getAll('outbox')).length;
+  outboxCount = await idb.count('outbox');
   emit(live.keys());
 }
 
@@ -172,6 +184,32 @@ export function applyRemote(records: WireRecord[]) {
   }
   if (touched.size) emit(touched);
   return touched.size;
+}
+
+/**
+ * Re-queues every record (and tombstone) for upload with a fresh timestamp.
+ * Used when switching end-to-end encryption on or off, so the server copy is
+ * rewritten in the new form.
+ */
+export async function touchAll() {
+  const rows = await idb.getAll<Stored>('records');
+  const out: WireRecord[] = [];
+  for (const r of rows) {
+    const updatedAt = stamp();
+    stamps.set(r.key, updatedAt);
+    const m = colMap(r.collection);
+    if (!r.deleted) m.set(r.id, { ...r.data, id: r.id, updatedAt } as Rec);
+    out.push({ collection: r.collection, id: r.id, data: r.data, updatedAt, deleted: r.deleted });
+  }
+  for (let i = 0; i < out.length; i += 500) {
+    const part = out.slice(i, i + 500);
+    await idb.putMany('records', part.map((r) => ({ ...r, key: key(r.collection, r.id) })));
+    await idb.putMany('outbox', part.map((r) => ({ ...r, key: key(r.collection, r.id) })));
+  }
+  outboxCount = await idb.count('outbox');
+  emit(live.keys());
+  for (const fn of changeHooks) fn();
+  return out.length;
 }
 
 export function totalRecords() {

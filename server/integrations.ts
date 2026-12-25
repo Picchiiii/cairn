@@ -214,6 +214,8 @@ export async function refreshFeed(userId: string, feedId: string, tz: string) {
   if (!feed) throw new Error('Feed not found');
   let status = 'ok';
   try {
+    const v = await db().execute({ sql: `SELECT vault FROM users WHERE id = ?`, args: [userId] });
+    if (v.rows[0]?.vault) throw new Error('paused while end-to-end encryption is on');
     const url = assertSafeUrl(String(feed.url).replace(/^webcal:/, 'https:'));
     const res = await fetchWithTimeout(url.toString(), { headers: { accept: 'text/calendar' } }, 10000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -310,7 +312,9 @@ export async function sendToChannel(type: ChannelType, config: any, title: strin
     const res = await fetchWithTimeout(url.toString(), { method: 'POST', headers, body });
     if (!res.ok) throw new Error(`ntfy HTTP ${res.status}`);
   } else if (type === 'telegram') {
-    const res = await fetchWithTimeout(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+    const botToken = config.botToken || process.env.TELEGRAM_BOT_TOKEN;
+    if (!botToken) throw new Error('Telegram bot is not configured');
+    const res = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chat_id: config.chatId, text: `${title}\n${body}` }),
@@ -333,11 +337,13 @@ const inQuiet = (hm: string, start?: string, end?: string) => {
 export async function runNotificationTick(userId: string, graceMin = 20) {
   const channels = (await getChannels(userId)).filter((c) => c.active);
   if (!channels.length) return { sent: 0, reason: 'no active channels' };
-  const data = await loadLive(userId, ['settings', 'reminders', 'events', 'tasks', 'bills', 'checks', 'habits', 'schedule']);
+  const v = await db().execute({ sql: `SELECT vault FROM users WHERE id = ?`, args: [userId] });
+  if (v.rows[0]?.vault) return { sent: 0, reason: 'end-to-end encryption is on: use device notifications' };
+  const data = await loadLive(userId, ['settings', 'reminders', 'events', 'tasks', 'bills', 'checks', 'habits', 'schedule', 'people', 'countdowns']);
   const profile = data.settings.find((s) => s.id === 'profile') ?? {};
   const ns = data.settings.find((s) => s.id === 'notifications') ?? {};
   if (ns.enabled === false || !(ns.channels?.ntfy || ns.channels?.telegram)) return { sent: 0, reason: 'server channels disabled in settings' };
-  const types = { reminders: true, events: true, tasks: true, bills: true, habits: true, brief: true, schedule: false, ...(ns.types ?? {}) };
+  const types = { reminders: true, events: true, tasks: true, bills: true, habits: true, brief: true, schedule: false, birthdays: true, ...(ns.types ?? {}) };
   const tz = profile.timezone || 'UTC';
   const now = Date.now();
   const lead = Number(ns.leadMinutes ?? 10);
@@ -376,6 +382,15 @@ export async function runNotificationTick(userId: string, graceMin = 20) {
       due.push({ key: `bill:${b.id}:${ym}`, at: briefAt, title: 'Bill due tomorrow', body: `${b.name} · ${b.amount}` });
     }
   }
+  if (types.birthdays && within(briefAt)) {
+    const md = z.date.slice(5);
+    for (const p of data.people) {
+      if (p.remind === false || !p.date || String(p.date).slice(-5) !== md) continue;
+      const year = /^\d{4}-/.test(p.date) ? Number(z.date.slice(0, 4)) - Number(String(p.date).slice(0, 4)) : 0;
+      due.push({ key: `bday:${p.id}:${z.date}`, at: briefAt, title: `${p.kind === 'anniversary' ? 'Anniversary' : 'Birthday'} today`, body: `${p.name}${year > 0 ? ` · ${year}` : ''}` });
+    }
+    for (const c of data.countdowns) if (c.date === z.date) due.push({ key: `cd:${c.id}`, at: briefAt, title: 'Today’s the day', body: c.title });
+  }
   const evening = ns.eveningTime || '21:00';
   const eveningAt = atLocal(z.date, evening);
   if (types.habits && within(eveningAt)) {
@@ -387,7 +402,7 @@ export async function runNotificationTick(userId: string, graceMin = 20) {
   for (const n of due) {
     const hmAt = zoned(n.at, tz).hm;
     if (inQuiet(hmAt, ns.quietStart, ns.quietEnd) && !n.key.startsWith('brief')) continue;
-    const ins = await db().execute({ sql: `INSERT OR IGNORE INTO notification_log (key, user_id, sent_at) VALUES (?, ?, ?)`, args: [n.key, userId, now] });
+    const ins = await db().execute({ sql: `INSERT OR IGNORE INTO notification_log (key, user_id, sent_at) VALUES (?, ?, ?)`, args: [`${userId}:${n.key}`, userId, now] });
     if (!ins.rowsAffected) continue;
     for (const ch of channels) {
       if (!ns.channels?.[ch.type]) continue;

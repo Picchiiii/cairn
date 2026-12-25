@@ -11,6 +11,40 @@ const sortTasks = (a: Rec, b: Rec) =>
 
 const prioColor = (p?: string) => PRIORITIES.find((x) => x.key === p)?.color ?? 'var(--ink-4)';
 
+const REPEATS = [
+  { value: '', label: 'Doesn’t repeat' }, { value: 'daily', label: 'Every day' }, { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+  { value: 'weekly', label: 'Every week' }, { value: 'biweekly', label: 'Every 2 weeks' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' },
+];
+export const repeatLabel = (r?: string) => REPEATS.find((x) => x.value === r && r)?.label;
+
+/** The next date of a repeating task, counted from its own date (or today). */
+export function nextRepeat(date: string, repeat: string): string {
+  switch (repeat) {
+    case 'daily': return addDays(date, 1);
+    case 'weekdays': { let d = addDays(date, 1); while ([0, 6].includes(parse(d).getDay())) d = addDays(d, 1); return d; }
+    case 'weekly': return addDays(date, 7);
+    case 'biweekly': return addDays(date, 14);
+    case 'monthly': { const d = parse(date); const day = d.getDate(); const n = new Date(d.getFullYear(), d.getMonth() + 1, 1); n.setDate(Math.min(day, new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate())); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }
+    case 'yearly': return `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`;
+    default: return date;
+  }
+}
+
+/** Marks a task done; a repeating task spawns its next occurrence (and undoing removes it again). */
+export function completeTask(t: Rec, done: boolean) {
+  put('tasks', { id: t.id, done, doneAt: done ? Date.now() : null });
+  if (!t.repeat) return;
+  if (done && !t.nextId) {
+    const date = nextRepeat(t.date ?? today(), t.repeat);
+    const nextId = put('tasks', { title: t.title, date, time: t.time ?? null, priority: t.priority, project: t.project, notes: t.notes, estimate: t.estimate, repeat: t.repeat, done: false });
+    put('tasks', { id: t.id, nextId });
+    toast(`Next: ${shortDate(date)}`);
+  } else if (!done && t.nextId) {
+    remove('tasks', t.nextId);
+    put('tasks', { id: t.id, nextId: null });
+  }
+}
+
 export async function editTask(t?: Partial<Rec>) {
   const v = await showForm({
     title: t?.id ? 'Edit task' : 'New task',
@@ -20,13 +54,14 @@ export async function editTask(t?: Partial<Rec>) {
       { name: 'time', label: 'Time', type: 'time', hint: 'optional' },
       { name: 'estimate', label: 'Estimate (minutes)', type: 'number', min: 0 },
       { name: 'priority', label: 'Priority', type: 'chips', options: PRIORITIES.map((p) => ({ value: p.key, label: p.label, color: p.color })) },
+      { name: 'repeat', label: 'Repeat', type: 'select', options: REPEATS },
       { name: 'project', label: 'Project / tag', type: 'text', hint: 'optional' },
       { name: 'notes', label: 'Notes', type: 'textarea' },
     ],
     initial: { priority: 'none', ...t },
     danger: t?.id ? { label: 'Delete', onClick: () => deleteTask(t.id!) } : undefined,
   });
-  if (v) put('tasks', { ...t, ...v, date: v.date || null, time: v.time || null, done: t?.done ?? false });
+  if (v) put('tasks', { ...t, ...v, date: v.date || (v.repeat ? today() : null), time: v.time || null, repeat: v.repeat || null, done: t?.done ?? false });
 }
 
 function deleteTask(id: string) {
@@ -37,14 +72,14 @@ function deleteTask(id: string) {
 export function TaskRow({ t, showDate, h24 }: { t: Rec; showDate?: boolean; h24: boolean }) {
   return (
     <div className="item">
-      <Check checked={Boolean(t.done)} label={t.title} onChange={(v) => put('tasks', { id: t.id, done: v, doneAt: v ? Date.now() : null })} />
+      <Check checked={Boolean(t.done)} label={t.title} onChange={(v) => completeTask(t, v)} />
       <div className="body" onDoubleClick={() => editTask(t)}>
         <div className={`title row`} style={{ gap: 7, alignItems: 'baseline' }}>
           <i className="swatch" style={{ width: 7, height: 7, borderRadius: 9, background: prioColor(t.priority), flex: 'none', transform: 'translateY(-1px)' }} aria-label={`${t.priority ?? 'no'} priority`} />
           <span className={t.done ? 'strike' : ''}>{t.title}</span>
         </div>
-        {(t.time || t.project || t.notes || showDate || t.estimate) && (
-          <div className="note">{[showDate && t.date ? shortDate(t.date) : '', fmtTime(t.time, h24), t.estimate ? `~${t.estimate} min` : '', t.project ? `#${t.project}` : '', t.notes].filter(Boolean).join(' · ')}</div>
+        {(t.time || t.project || t.notes || showDate || t.estimate || t.repeat) && (
+          <div className="note">{[showDate && t.date ? shortDate(t.date) : '', fmtTime(t.time, h24), t.repeat ? `↻ ${repeatLabel(t.repeat)}` : '', t.estimate ? `~${t.estimate} min` : '', t.project ? `#${t.project}` : '', t.notes].filter(Boolean).join(' · ')}</div>
         )}
       </div>
       <div className="trail">
@@ -53,6 +88,7 @@ export function TaskRow({ t, showDate, h24 }: { t: Rec; showDate?: boolean; h24:
           { label: 'Move to today', onClick: () => put('tasks', { id: t.id, date: today() }) },
           { label: 'Move to tomorrow', onClick: () => put('tasks', { id: t.id, date: addDays(today(), 1) }) },
           { label: 'Move to inbox', onClick: () => put('tasks', { id: t.id, date: null, time: null }) },
+          { label: 'Focus on this', onClick: () => { localStorage.setItem('cairn.focusTimer', JSON.stringify({ ...(JSON.parse(localStorage.getItem('cairn.focusTimer') || '{}')), taskId: t.id })); location.hash = '/focus'; } },
           'divider',
           { label: 'Delete', danger: true, onClick: () => deleteTask(t.id) },
         ]} />

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FF141414</color>
+    <color name="widget_border">#FF262626</color>
+    <color name="widget_track">#FF262626</color>
+    <color name="widget_ink">#FFEDEDED</color>
+    <color name="widget_ink3">#FFA1A1A1</color>
+</resources>

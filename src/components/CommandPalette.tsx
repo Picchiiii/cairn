@@ -3,63 +3,62 @@ import { ArrowRight, Plus } from 'lucide-react';
 import { today } from '../lib/dates';
 import { lockNow } from '../lib/lock';
 import { ROUTES, navigate } from '../lib/router';
-import { applyTheme, getTheme } from '../lib/settings';
-import { all, put } from '../lib/store';
+import { all, get, put } from '../lib/store';
+import { toggleDark } from '../lib/theme';
+import { describeQuick, parseQuickAdd, type QuickResult } from '../../shared/quickadd';
 import { syncNow } from '../lib/sync';
 import { Overlay, toast } from './ui';
 
 type Cmd = { id: string; label: string; hint?: string; run: () => void; add?: boolean };
 
-/** Quick-add grammar: "t call mum 17:30", "r water plants", "e 250 lunch", "g oat milk", "n idea…" */
-function parseQuick(q: string): Cmd | null {
-  const m = q.match(/^(t|task|r|remind|e|expense|g|grocery|n|note)\s+(.+)$/i);
-  if (!m) return null;
-  const kind = m[1].toLowerCase()[0];
-  let text = m[2].trim();
-  switch (kind) {
-    case 't': {
-      const tm = text.match(/\s(\d{1,2}:\d{2})$/);
-      const time = tm ? tm[1].padStart(5, '0') : null;
-      if (tm) text = text.slice(0, -tm[0].length);
-      return { id: 'qa', add: true, label: `Add task “${text}”${time ? ` at ${time}` : ''}`, hint: 'Work · today', run: () => { put('tasks', { title: text, date: today(), time, priority: 'none', done: false }); toast('Task added'); } };
+/** Applies a parsed quick-add on this device (local-first; syncs like any edit). */
+export function applyQuick(q: QuickResult): string {
+  switch (q.kind) {
+    case 'task': put('tasks', { title: q.text, date: q.date, time: q.time ?? null, priority: 'none', done: false }); break;
+    case 'event': put('events', { title: q.text, date: q.date, start: q.time ?? null, end: null, allDay: !q.time }); break;
+    case 'reminder': {
+      const at = q.time && q.date ? new Date(`${q.date}T${q.time}:00`).getTime() : null;
+      put('reminders', { text: q.text, done: false, remindAt: at });
+      break;
     }
-    case 'r':
-      return { id: 'qa', add: true, label: `Add reminder “${text}”`, hint: 'Stays until checked off', run: () => { put('reminders', { text, done: false }); toast('Reminder added'); } };
-    case 'e': {
-      const em = text.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-      if (!em) return { id: 'qa', label: 'Expense needs an amount first: e 250 lunch', run: () => {} };
-      const amount = Number(em[1].replace(',', '.'));
-      return { id: 'qa', add: true, label: `Add expense ${amount} · ${em[2] || 'no note'}`, hint: 'Money · Other', run: () => { put('expenses', { amount, note: em[2], date: today(), category: 'seed_cat_other' }); toast('Expense added'); } };
-    }
-    case 'g': {
+    case 'expense': put('expenses', { amount: q.amount, note: q.text, date: q.date, category: 'seed_cat_other' }); break;
+    case 'grocery': {
       const list = [...all('groceryLists')].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
-      return {
-        id: 'qa', add: true, label: `Add “${text}” to ${list ? list.title : 'a new grocery list'}`, hint: 'Groceries',
-        run: () => {
-          const listId = list?.id ?? put('groceryLists', { title: 'Groceries', date: today() });
-          put('groceryItems', { listId, name: text, qty: '', done: false });
-          toast('Added to groceries');
-        },
-      };
+      const listId = list?.id ?? put('groceryLists', { title: 'Groceries', date: today() });
+      put('groceryItems', { listId, name: q.text, qty: '', done: false });
+      break;
     }
-    case 'n':
-      return { id: 'qa', add: true, label: `New note “${text.slice(0, 40)}”`, hint: 'Notebook', run: () => { const id = put('pages', { title: text.slice(0, 60), html: `<p>${text.replace(/[<>&]/g, '')}</p>` }); navigate(`notebook?page=${id}`); } };
+    case 'note': { const id = put('pages', { title: q.text.slice(0, 60), html: `<p>${q.text.replace(/[<>&]/g, '')}</p>` }); navigate(`notebook?page=${id}`); break; }
+    case 'journal': { const cur = get('journal', q.date!); put('journal', { id: q.date, date: q.date, text: [cur?.text, q.text].filter(Boolean).join('\n') }); break; }
+    case 'water': { const cur = get('dayLogs', q.date!); put('dayLogs', { id: q.date, water: Number(cur?.water ?? 0) + (q.count ?? 1) }); break; }
+    case 'media': put('media', { title: q.text, kind: 'book', status: 'want' }); break;
   }
-  return null;
+  return describeQuick(q);
 }
 
-export function CommandPalette({ onClose }: { onClose: () => void }) {
-  const [q, setQ] = useState('');
+function parseQuick(input: string): Cmd | null {
+  const q = parseQuickAdd(input, today());
+  if (!q) return null;
+  if (q.error) return { id: 'qa', label: q.error, run: () => {} };
+  return { id: 'qa', add: true, label: `Add ${describeQuick(q)}`, hint: 'Quick add', run: () => toast(`Added: ${applyQuick(q)}`) };
+}
+
+export function CommandPalette({ onClose, initial = '' }: { onClose: () => void; initial?: string }) {
+  const [q, setQ] = useState(initial);
   const [sel, setSel] = useState(0);
   const cmds = useMemo<Cmd[]>(() => {
     const base: Cmd[] = [
       ...ROUTES.map((r) => ({ id: r.path, label: r.label, hint: 'Go to', run: () => navigate(r.path) })),
+      { id: 'focus-start', label: 'Start a focus session', hint: 'Action', run: () => navigate('focus?start=1') },
+      { id: 'journal-today', label: 'Write today’s journal', hint: 'Action', run: () => navigate('journal') },
+      { id: 'appearance', label: 'Themes & appearance', hint: 'Go to', run: () => navigate('settings?tab=appearance') },
+      { id: 'security', label: 'Security, passkeys & vault', hint: 'Go to', run: () => navigate('settings?tab=security') },
       { id: 'settings', label: 'Settings', hint: 'Go to', run: () => navigate('settings') },
       { id: 'notif', label: 'Notification settings', hint: 'Go to', run: () => navigate('settings?tab=notifications') },
       { id: 'integ', label: 'Integrations & API', hint: 'Go to', run: () => navigate('settings?tab=integrations') },
       { id: 'sync', label: 'Sync now', hint: 'Action', run: () => syncNow().then(() => toast('Synced')) },
       { id: 'lock', label: 'Lock Cairn', hint: 'Action', run: lockNow },
-      { id: 'theme', label: 'Toggle dark mode', hint: 'Action', run: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : getTheme() === 'dark' ? 'light' : 'dark') },
+      { id: 'theme', label: 'Toggle dark mode', hint: 'Action', run: toggleDark },
     ];
     const quick = parseQuick(q);
     const filtered = base.filter((c) => c.label.toLowerCase().includes(q.toLowerCase().trim()));
@@ -74,7 +73,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   return (
     <Overlay onClose={onClose} className="palette">
       <input
-        autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or quick-add…  (try: t call mum 17:30)" aria-label="Command"
+        autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or quick-add…  (try: t call mum tomorrow 17:30)" aria-label="Command"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(cmds.length - 1, s + 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
@@ -89,10 +88,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             {c.hint && <span className="small muted">{c.hint}</span>}
           </button>
         ))}
-        {!cmds.length && <p className="empty" style={{ padding: 12 }}>Nothing matches. Start with <b>t</b>, <b>r</b>, <b>e</b>, <b>g</b> or <b>n</b> to quick-add.</p>}
+        {!cmds.length && <p className="empty" style={{ padding: 12 }}>Nothing matches. Start with <b>t</b>, <b>r</b>, <b>ev</b>, <b>e</b>, <b>g</b>, <b>n</b>, <b>j</b>, <b>w</b> or <b>b</b> to quick-add.</p>}
       </div>
       <div className="hint">
-        <span><kbd>t</kbd> task</span><span><kbd>r</kbd> reminder</span><span><kbd>e</kbd> expense</span><span><kbd>g</kbd> grocery</span><span><kbd>n</kbd> note</span><span className="right"><kbd>↵</kbd> run · <kbd>esc</kbd> close</span>
+        <span><kbd>t</kbd> task</span><span><kbd>r</kbd> reminder</span><span><kbd>ev</kbd> event</span><span><kbd>e</kbd> expense</span><span><kbd>g</kbd> grocery</span><span><kbd>n</kbd> note</span><span><kbd>j</kbd> journal</span><span><kbd>w</kbd> water</span><span className="right"><kbd>↵</kbd> run · <kbd>esc</kbd> close</span>
       </div>
     </Overlay>
   );

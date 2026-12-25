@@ -1,9 +1,9 @@
 {
   "name": "cairn",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Cairn: a calm, local-first personal planner. Web + Android, synced through Turso.",
+  "description": "Cairn: a calm, local-first planner for everyone. Web + Android, synced through Turso.",
   "scripts": {
     "dev": "concurrently -k -n api,web -c gray,blue \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite",
@@ -12,10 +12,12 @@
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
-    "hash-password": "tsx scripts/hash-password.ts",
     "android:sync": "vite build --mode native && cap sync android",
     "android:open": "cap open android",
-    "android:build": "npm run android:sync && cd android && gradlew assembleDebug"
+    "android:build": "npm run android:sync && cd android && gradlew assembleDebug",
+    "secrets": "tsx scripts/generate-secret.ts",
+    "telegram:setup": "tsx --env-file-if-exists=.env scripts/telegram-setup.ts",
+    "build:native": "tsc -b && vite build --mode native"
   },
   "engines": {
     "node": ">=20"
@@ -30,14 +32,18 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@hono/node-server": "^2.1.13",
     "@libsql/client": "^0.18.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "hono": "^5.0.3",
     "lucide-react": "^1.92.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

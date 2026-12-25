@@ -15,5 +15,5 @@
     "noUnusedLocals": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "server", "shared", "api", "scripts", "vite.config.ts"]
+  "include": ["src", "server", "shared", "api", "scripts", "vite.config.ts", "capacitor.config.ts"]
 }

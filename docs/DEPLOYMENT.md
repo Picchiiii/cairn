@@ -1,96 +1,181 @@
 # Deploying Cairn
 
-You need: a free **Turso** account (database), a free **Vercel** account (website + API) and, optionally, the **GitHub** repo for the notifications cron. Allow about 15 minutes.
+You need the following:
+- A free **Turso** account, for the database.
+- A free **Vercel** account, for the website and API.
+- The **GitHub** repo, for the Android release builds and the reminder cron.
+- A **Resend** account, to send email. Strongly recommended.
+
+Google Calendar and the Telegram bot are optional. A basic deployment takes about 20 minutes.
 
 ```
- Phone (Android app)  ─┐                         ┌─ Turso (libSQL database)
- Laptop browser       ─┼─ HTTPS ─ Vercel ─ /api ─┤
- Shortcuts / Zapier   ─┘   (static site + one     └─ ntfy / Telegram / webhooks
-                            serverless function)
+ Android app ─┐                              ┌─ Turso (libSQL)
+ Browsers    ─┼─ HTTPS ─ Vercel ─ /api (Hono) ┼─ Resend (email)
+ Telegram    ─┤                              ├─ Google Calendar API
+ Shortcuts…  ─┘                              └─ ntfy / webhooks
+ GitHub Actions: Android APK → Releases (served on /download) · cron → /api/cron/tick
 ```
 
-## 1. Create the database (Turso)
+## 1. Database (Turso)
 
 ```bash
-# install: https://docs.turso.tech/cli/installation
 turso auth login
-turso db create cairn
-turso db show cairn --url          # → libsql://cairn-<you>.turso.io   (TURSO_DATABASE_URL)
-turso db tokens create cairn       # → long token                       (TURSO_AUTH_TOKEN)
+turso db create cairn --location <nearest>
+turso db show cairn --url          # TURSO_DATABASE_URL  (libsql://…turso.io)
+turso db tokens create cairn       # TURSO_AUTH_TOKEN
 ```
 
-Pick the region closest to you (`--location`). Tables are created automatically on the first request; you can also run `npm run db:migrate` locally with the Turso variables in `.env`.
+Tables are created and migrated automatically on the first request. To run the migrations yourself, use `npm run db:migrate` with those values in `.env`.
 
-## 2. Choose your password
+## 2. Secrets
 
 ```bash
 npm install
-npm run hash-password
+npm run secrets     # prints APP_SECRET, CRON_SECRET and TELEGRAM_WEBHOOK_SECRET
 ```
 
-Copy the printed `APP_PASSWORD_HASH='scrypt$…'` line. Only this hash is stored, never the password. Use a passphrase of 4+ random words or 14+ characters.
+`APP_SECRET` encrypts 2FA seeds and Google tokens in the database.
+- Keep it stable. If you change it, everyone has to set up 2FA and the Google connection again.
+- Never commit it.
 
-> `APP_PASSWORD` (plain text) also works and is handy for a quick try, but anyone who can read your environment variables can then read your password. Prefer the hash.
+## 3. Email (Resend)
 
-## 3. Deploy to Vercel
+1. Sign up at resend.com, then add and verify your domain (DNS records).
+2. Create an API key and set it as `RESEND_API_KEY`.
+3. Set `EMAIL_FROM` to an address on that domain, for example `Cairn <hello@yourdomain.com>`.
 
-1. Push this folder to a **private** GitHub repository.
-2. In Vercel: **Add New → Project → import the repo**. The framework is detected as Vite; `vercel.json` already sets the build, output, rewrites, headers and cron.
-3. **Settings → Environment Variables** (Production):
+Cairn emails people for:
+- email verification
+- password resets
+- new-device sign-in alerts
+- password and 2FA changes
+- account deletion
 
-| Variable | Value |
-|---|---|
-| `TURSO_DATABASE_URL` | `libsql://…turso.io` |
-| `TURSO_AUTH_TOKEN` | the token |
-| `APP_PASSWORD_HASH` | `scrypt$32768$8$1$…` (paste **without** the surrounding quotes) |
-| `CRON_SECRET` | any long random string, e.g. `openssl rand -hex 32` |
-| `SESSION_MAX_AGE_DAYS` | optional, default `30` |
-| `SESSION_IDLE_HOURS` | optional, default `72` |
-| `LOGIN_MAX_FAILURES` | optional, default `5` |
-| `LOGIN_GLOBAL_MAX_PER_HOUR` | optional, default `50` |
+If there's no key in production, accounts can't be verified. In that case set `REQUIRE_EMAIL_VERIFICATION=0`, but password resets still won't work.
 
-4. **Deploy**. Open `https://<project>.vercel.app/api/health`; you should see `{"ok":true,"passwordConfigured":true,…}`.
-5. Open the site, sign in, choose *Start with an example routine* or *Start empty*.
+## 4. Vercel
 
-Optional: add a custom domain in Vercel → Domains. HTTPS is automatic.
+1. Import the GitHub repo: **Add New → Project**. The framework is detected as Vite.
+   - `vercel.json` sets the build, rewrites, security headers and the daily cron.
+   - `.vercelignore` keeps docs, Android sources and CI out of the deployment.
+2. **Settings → Environment Variables** (Production):
 
-## 4. Turn on server notifications (optional)
+| Variable | Required | Value |
+|---|---|---|
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | ✓ | from step 1 |
+| `APP_URL` | ✓ | `https://your-domain` (no trailing slash). Passkeys are bound to this domain |
+| `APP_SECRET` | ✓ | from step 2 |
+| `CRON_SECRET` | ✓ | from step 2 |
+| `RESEND_API_KEY`, `EMAIL_FROM` | recommended | from step 3 |
+| `OWNER_EMAIL` | upgrading from v1 | the account created with this email adopts your v1 data |
+| `SIGNUPS` | | `open` (default) or `closed` |
+| `REQUIRE_EMAIL_VERIFICATION` | | `1` (default) or `0` |
+| `GITHUB_REPO` | | `owner/repo` that publishes APKs (default `Picchiiii/cairn`) |
+| `GITHUB_TOKEN` | | optional; a read-only token raises the GitHub API rate limit |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | see step 6 |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | | see step 7 |
 
-The Android app schedules notifications on the phone itself, with nothing to set up. For **web** users, or to also get pushes through **ntfy** or **Telegram**, something must call `/api/cron/tick` every few minutes.
+The tunables (session lifetime, lockout limits, rate limits) are listed with their defaults in [`.env.example`](../.env.example).
 
-- **Vercel Cron** is configured in `vercel.json`, but the Hobby plan runs it **once a day**, which is enough for calendar-feed refresh and nothing more.
-- **GitHub Actions** (free, every 10 min): the workflow is already in `.github/workflows/notify.yml`. In the repo add secrets `CAIRN_URL` (your site URL) and `CRON_SECRET`. Done.
-- **cron-job.org** (free): create a job hitting `https://<site>/api/cron/tick` every 5 minutes with header `Authorization: Bearer <CRON_SECRET>`.
+3. **Deploy**, then open `/api/health`. You should see `"ok": true` and `"secretSet": true`, plus which features are on.
+4. Open the site, create your account and confirm the email.
 
-Then in the app go to **Settings → Notifications → Push to your phone from the server**, connect ntfy or Telegram, switch it on and press **Test**.
+> **Upgrading from v1 (single password):**
+> 1. Set `OWNER_EMAIL` to your email.
+> 2. Sign up with that address. Your existing data is attached to the new account.
+> 3. Remove `APP_PASSWORD` and `APP_PASSWORD_HASH`. They are no longer used.
 
-## 5. Change the password later
+## 5. Android app & the download page
 
-1. `npm run hash-password` → new hash.
-2. Vercel → update `APP_PASSWORD_HASH` → **Redeploy**.
-3. In the app: **Settings → Security → Sign out all others**. Devices that are signed out keep their local data and ask for the new password; nothing is lost.
+The `/download` page shows the newest APK published on the repo's GitHub Releases. The workflow `.github/workflows/android-release.yml` builds and publishes it.
 
-## 6. Backups
+1. **Repository variable** (Settings → Secrets and variables → Actions → Variables): set `CAIRN_URL` to `https://your-domain`. The app uses it as its server.
+2. **Signing key.** Do this once and keep the file safe: every update must be signed with the same key.
 
-- Turso keeps point-in-time history (see your plan); `turso db shell cairn .dump > backup.sql` makes a full copy.
-- In the app: **Settings → Data & sync → Export JSON** for a portable backup you can re-import.
+   ```bash
+   keytool -genkeypair -v -keystore cairn-release.jks -alias cairn -keyalg RSA -keysize 4096 -validity 10000
+   base64 -w0 cairn-release.jks      # → secret ANDROID_KEYSTORE_BASE64
+   ```
+
+   Then add the secrets `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`cairn`) and `ANDROID_KEY_PASSWORD`.
+3. Release:
+
+   ```bash
+   git tag v2.0.0 && git push origin v2.0.0
+   ```
+
+   The action takes about 6 minutes. It then attaches `cairn-2.0.0.apk` and a `.sha256` file to the release, and the download page picks them up within 10 minutes.
+
+If the keystore secrets are missing, the workflow publishes a debug-signed APK. That's fine for testing, but Android can't upgrade it to a properly signed build without uninstalling first. See [ANDROID.md](ANDROID.md) for building locally.
+
+## 6. Google Calendar (optional)
+
+1. Go to console.cloud.google.com and create a project.
+2. Enable the **Google Calendar API**.
+3. Set up the **OAuth consent screen**:
+   - External.
+   - Add your domain.
+   - Scopes: `.../auth/calendar.events`, `.../auth/calendar.readonly`, `openid`, `email`.
+   - While it's in "Testing", add the users who will use it. To open it to everyone, publish it (Google may ask for verification).
+4. Create **Credentials → OAuth client ID → Web application**:
+   - Authorized redirect URI: `https://your-domain/api/integrations/google/callback`
+5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and redeploy.
+
+Each person then connects their own account under **Settings → Integrations → Google Calendar**.
+
+How the sync behaves:
+- It runs when you press **Sync now**, whenever events change in Cairn, and on every cron tick.
+- It is two-way by default. Turn off "Send Cairn events to Google" to make it Google → Cairn only.
+
+## 7. Telegram bot (optional)
+
+1. Message @BotFather and send `/newbot`. Copy the token into `TELEGRAM_BOT_TOKEN` and the username (without the @) into `TELEGRAM_BOT_USERNAME`.
+2. Set `TELEGRAM_WEBHOOK_SECRET` (from `npm run secrets`) and redeploy.
+3. Register the webhook and the command menu:
+
+   ```bash
+   APP_URL=https://your-domain TELEGRAM_BOT_TOKEN=… TELEGRAM_WEBHOOK_SECRET=… npm run telegram:setup
+   ```
+
+Each person links their own chat under **Settings → Integrations → Telegram bot**. Telegram then sends Cairn every message with the secret header, and the server refuses anything without it.
+
+## 8. Reminders from the server (cron)
+
+The Android app schedules reminders on the phone itself, so it needs nothing else. Server pushes (ntfy, Telegram), Google sync and feed refresh need something to call `/api/cron/tick` regularly.
+
+- **GitHub Actions** (included, runs every 10 minutes): add the repository **secrets** `CAIRN_URL` and `CRON_SECRET`. The workflow is `.github/workflows/notify.yml`.
+- **cron-job.org** or similar: `GET https://your-domain/api/cron/tick` every 5 minutes, with the header `Authorization: Bearer <CRON_SECRET>`.
+- The Vercel Hobby plan's own cron runs once a day only. That works as a fallback.
+
+How a tick works:
+- It processes every account that has a channel, feed or Google connection.
+- End-to-end encrypted and disabled accounts are skipped.
+- Each run has a time budget, so it stays within the function limit.
+
+## 9. Backups
+
+- Turso has point-in-time restore on paid plans. For a full copy, run `turso db shell cairn .dump > backup.sql`.
+- Each person can use **Settings → Data & sync → Export JSON**.
 
 ## Local development
 
 ```bash
-cp .env.example .env      # keep TURSO_DATABASE_URL=file:local.db
-npm run hash-password     # paste into .env (keep the single quotes there)
-npm run dev               # http://localhost:5173
+cp .env.example .env      # SQLite file, dev email inbox, no secrets needed
+npm run dev               # web :5173 (proxies /api) + API :8787
 ```
 
-The Vite dev server proxies `/api` to the API on port 8787. To develop against Turso, put the Turso URL and token in `.env`.
+- Emails show up at http://localhost:8787/api/dev/mail.
+- Passkeys work on `localhost`.
+- To try Google or Telegram locally, put their credentials in `.env`. Telegram needs a public URL (for example a tunnel) for its webhook.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| “The server has no password configured” | `APP_PASSWORD_HASH` missing in this environment; redeploy after adding it |
-| “Too many attempts” | Wait for the countdown (doubles each further miss, max 24 h). Or delete the row in `auth_throttle` with `turso db shell` |
-| Signed out on every visit | Check the site is opened over **https**: the session cookie is `Secure` |
-| Status pill says “Sync issue” | Hover it for the message; check `/api/health` and the Vercel function logs |
-| Android app can’t reach the server | Use the full `https://…vercel.app` address on the sign-in screen (no trailing path) |
+| `/api/health` shows `secretSet: false` | Set `APP_SECRET` (32+ characters) and redeploy |
+| Verification emails don't arrive | Check `RESEND_API_KEY`, that the domain is verified in Resend, and that `EMAIL_FROM` is on that domain. Resend's dashboard shows every attempt |
+| "Passkeys aren't available" or a passkey fails | `APP_URL` must be the exact https origin you open. For extra domains, list them in `PASSKEY_ORIGINS` |
+| Google says `redirect_uri_mismatch` | The redirect URI must be exactly `<APP_URL>/api/integrations/google/callback` |
+| Download page says no release | Push a `v*` tag, wait for the action, and check that `GITHUB_REPO` points at the repo with the releases |
+| "Too many attempts" | Wait for the countdown, which doubles with each further miss (up to 24 h). An admin can delete the matching rows in `auth_throttle` |
+| Android app can't reach the server | On the sign-in screen, tap the server address and enter `https://your-domain` |

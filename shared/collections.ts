@@ -26,6 +26,17 @@ export const COLLECTIONS = [
   'bills',
   'moneyCategories',
   'rules',
+  // v2
+  'focus',          // focus / pomodoro sessions
+  'goals',          // goals with milestones
+  'reviews',        // weekly reviews, id = week start date
+  'sleep',          // id = date of waking
+  'cycles',         // period / cycle logs
+  'recipes',
+  'journal',        // id = date
+  'media',          // books, films, shows, podcasts, games
+  'countdowns',
+  'people',         // birthdays & anniversaries
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];
@@ -57,7 +68,12 @@ export interface SyncResponse {
   changes: WireRecord[];
   /** Server's current version of every pushed record (lets the client resolve LWW losses). */
   authoritative: WireRecord[];
+  /** Whether the account uses end-to-end encryption (records then carry only { $e }). */
+  vault: boolean;
 }
+
+/** An end-to-end encrypted payload: base64(iv ‖ AES-GCM ciphertext). */
+export const isSealed = (data: Record<string, unknown>) => typeof data.$e === 'string' && Object.keys(data).length === 1;
 
 export const MAX_RECORD_BYTES = 1_500_000;
 export const MAX_PUSH = 500;

@@ -1,18 +1,36 @@
 # Cairn: user guide
 
-Cairn is your planner for the whole day: routine, work, food, skin & hair, fitness, notes and money, in one calm place. It works on your laptop (website) and on your phone (Android app), **with or without internet**, and keeps both in sync.
+Cairn is a planner for your whole day, in one calm place:
+- routine and tasks, with focus sessions and goals
+- health and body: water, sleep, mood, your cycle, workouts, self-care
+- journal, notes and personal rules
+- kitchen: meals, recipes, groceries
+- money, reading and watch lists, countdowns and birthdays
 
-> **Tip:** press **Ctrl K** (Windows) / **⌘ K** (Mac) anywhere to jump to a section or quick-add something.
+It works on the web and in the Android app, **with or without internet**, and keeps every device in sync.
+
+> **Tip:** press **Ctrl K** (Windows) or **⌘ K** (Mac) anywhere to jump to a section or quick-add something (see the cheatsheet at the end).
 
 ---
 
 ## Getting started
 
-1. Open your Cairn address (or the Android app) and enter your password. On the phone, the first time, also enter the server address.
-2. Tell Cairn your name, then pick **Start with an example routine** (recommended: edit it into yours) or **Start empty**.
-3. Glance at the top-right corner: **Synced** means everything is saved everywhere. *Offline · 3 to sync* means it's saved on this device and will upload by itself.
+1. **Create an account** on the website (**Get started**) or in the Android app.
+   - Use your email and a password of 10+ characters.
+   - Confirm your email with the link Cairn sends you.
+2. Tell Cairn your name and pick the sections you want. You can change them any time in Settings → Sections.
+3. Choose **Start with an example routine** (edit it into yours) or **Start empty**.
+4. Check the sync status in the sidebar (top corner on the phone):
+   - **Synced** means everything is saved everywhere.
+   - *Offline · 3 to sync* means it's saved on this device and will upload by itself.
 
-Everything you do is saved instantly; there is no Save button except in forms.
+Everything saves instantly. Only forms have a Save button.
+
+**Getting around**
+- On a computer, the sidebar groups sections into **Plan**, **Body**, **Mind** and **Life**.
+- On the phone, the bottom bar holds four sections of your choice, and **More** shows everything else.
+
+**Install the Android app** from the site's [Download page](#/download). Sign in with the same account and your data appears.
 
 ---
 
@@ -46,13 +64,17 @@ Your day on one page. Use the **week strip** (arrows to change week, **Today** t
 
 ---
 
-## Work
+## Tasks
 
 - **Day / Week** switch and arrows to move through days or weeks.
 - **Add a task:** type it, optionally set a time and priority (High · Medium · Low · None), press **Add task**. Tasks with a time sit under *Scheduled*, others under *Anytime*.
 - **Carried over:** unfinished tasks from earlier days. **Move all to today** or move one at a time.
 - **Next 7 days** and the **Inbox** (tasks with no date, your someday list).
-- **⋯** on a task: edit (date, time, estimate, project tag, notes), move to today/tomorrow/inbox, delete. Double-click a task to edit it.
+- **⋯** on a task: edit, move to today/tomorrow/inbox, **Focus on this** (opens the focus timer with the task selected), delete. Double-click a task to edit it.
+  - Editable fields: date, time, estimate, **repeat**, project tag, notes.
+- **Recurring tasks.** Set *Repeat* to every day, every weekday, weekly, every 2 weeks, monthly or yearly.
+  - Ticking one off creates the next occurrence. Unticking removes that occurrence again.
+  - Repeating tasks show **↻** with their rule.
 - **Week view:** a column per day; click a task to edit, **+ Task** to add.
 - From anywhere: **Ctrl/⌘ K** → `t call the bank 15:00`.
 
@@ -61,9 +83,68 @@ Your day on one page. Use the **week strip** (arrows to change week, **Today** t
 - Month grid showing **events**, **dated tasks** (dashed), **bills due** (amber) and **workouts**. Today is the black circle.
 - Click a day to see everything on it at the right; double-click a day (or **+**) to add an event: title, date, all-day or start/end, place, notes, *Highlight of the month*.
 - **This month's highlights** collects events you marked as highlights (or lists the month's events).
-- **Connect calendars** (Settings → Integrations) to bring in Google/Outlook/Apple calendars (read-only, coloured edge) or to show Cairn inside them.
+- **Google Calendar** (Settings → Integrations) syncs both ways. Your Google events appear here, and what you add or change here goes back to Google.
+- **Calendar feeds:** bring in any other calendar by its iCal link (read-only, coloured edge), or subscribe to Cairn from Apple, Outlook or Google.
 
-## Groceries
+## Focus & goals
+
+**Focus timer**
+- Choose **Focus**, **Short** or **Long** break, then press **Start**.
+- Optionally pick a task to work on. **Mark task done** ticks it off.
+- The timer keeps running if you leave the page or close the app. On Android, an alarm sounds when the session ends.
+- After a focus session a break starts automatically (you can turn this off), and every fourth break is a long one.
+- Change the lengths and the daily goal in Settings → Account → Section preferences.
+
+**Stats.** Sessions and minutes per day this week, your daily goal and streak.
+
+**Goals**
+- Give each goal a *why*, an optional due date and **milestones** to tick off.
+- The progress bar fills as milestones are done. Finished goals move to *Achieved*.
+
+**Weekly review.** A short check-in for each week:
+- what went well, what was hard, what's next, and a 1–5 rating;
+- next to tiles with that week's numbers: tasks done, focus time, workouts, habits, average mood, spending.
+
+Use the arrows to look back at past weeks.
+
+## Health
+
+**Check-in.** Today at a glance, with the week strip to fill in any other day:
+- water (glasses toward your goal) and caffeine (cups, with a gentle warning above your limit)
+- mood, energy and stress
+- symptoms (headache, cramps, bloating, tired…)
+- weight and steps
+
+**Sleep**
+- Log bedtime, wake time and quality.
+- Hours are worked out for you, including nights past midnight.
+- See your average against your target and a 14-night chart.
+
+**Cycle** (turn it on in Settings → Account → Section preferences)
+- Log period start and end days.
+- From your history (or your usual cycle length), Cairn predicts:
+  - the next period (dashed days)
+  - the fertile window (blue)
+  - the current cycle day
+- Flow for each day can be logged in the check-in.
+- Predictions are estimates. Don't rely on them for contraception.
+
+**Trends.** 30-day charts of sleep, mood, energy, water and weight.
+
+## Journal
+
+- **Daily prompt.** A question to get you started. Tap ⇄ for another.
+- **Write freely.** It saves as you type, and the word count shows below.
+- **Three good things.** A small gratitude practice.
+- **Mood** for the day (shared with Today and Health).
+- **Photos.** Up to 4 a day. They're shrunk automatically so they sync quickly.
+- **Calendar dots.** The month view darkens with how much you wrote. Tap a day to open it.
+- **On this day.** What you wrote 1 month, 6 months, 1 year and 2 years ago.
+- **Search** across every entry.
+- **Streak.** Consecutive days with an entry.
+
+
+## Kitchen (groceries, meals & recipes)
 
 **Lists.** Create a list per shop (name, day, note such as “with Art”). Add items with a quantity. Tick them in the shop.
 **⋯** on a list: group by aisle (Produce, Dairy…, guessed automatically), uncheck all, clear checked items, duplicate (great for a weekly shop), delete.
@@ -72,6 +153,11 @@ Your day on one page. Use the **week strip** (arrows to change week, **Today** t
 - **+ Meal** adds an extra slot for that day.
 - **Copy last week** repeats last week's plan.
 - **Ingredients → list** adds every ingredient planned this week to the selected grocery list (skipping duplicates).
+
+**Recipes.** Save the dishes you cook often:
+- name, time, servings, tags, ingredients (one per line), method and a source link.
+- **Ingredients → list** sends one recipe's ingredients to your grocery list.
+- In the meal planner, **From a recipe** fills in the meal and its ingredients.
 
 ## Self-care
 
@@ -110,6 +196,22 @@ Switch **Month / Week** and move with the arrows.
 - **Where it went:** each category's total and share. Give categories a monthly **budget** (*Categories* button) to see how much is left or over.
 - **Spending by week** chart (hover a bar for the amount). **CSV** exports everything for spreadsheets.
 
+## Lists & dates
+
+**Lists.** Books, films, shows, podcasts and games, in three columns: **Up next**, **In progress** and **Finished**.
+- Each item can have who made it and your progress (e.g. *p. 120 / 340* or *S2E4*).
+- Rate finished items with stars. Filter by type.
+- See how many you've finished this year.
+
+**Countdowns**
+- Count **down** to a trip or deadline, or **up** from a day that matters ("days since…").
+- Tap a tile to edit it. Countdowns that have passed move below.
+
+**Birthdays & anniversaries**
+- Add a name and the date. The year is optional, and if you give it, Cairn shows the age they're turning.
+- Keep gift ideas with each person.
+- With reminders on, you get a notification that morning.
+
 ## Rules
 
 A short list of principles. **+** to add (with an optional area like *Sleep* and why it matters). Pin 📌 the ones you want to see; a pinned rule appears on Today each day. Reorder with ⋯ → Move up/down.
@@ -122,26 +224,59 @@ The last 30 or 90 days: average and best day, days logged, workouts, spending; c
 
 ## Settings
 
-**Profile:** name, time zone, currency, first day of week, 24-hour clock, water goal, meal slots, a label for each weekday.
+**Account**
+- Name, email, time zone, currency, first day of the week, 24-hour clock, water goal, meal slots, a label for each weekday.
+- **Section preferences:** focus lengths, sleep target, caffeine limit, cycle tracking, journal prompts.
+- **Delete account** removes everything from the server.
 
-**Appearance:** Light, Dark or System (per device). The ☀/☾ button at the top toggles quickly.
+**Appearance** (per device)
+- Light, dark or system.
+- **Seven themes:** Paper, Sage, Rose, Ocean, Sand, Lilac, High contrast.
+- An **accent colour**, text size, compact density, and reduce motion.
 
-**Security**
-- *Lock after inactivity* (1 min – 4 h, or never) and, on Android, *Lock when the app goes to background*. Unlocking needs your password but works offline. 🔒 at the top or **Ctrl/⌘ Shift L** locks immediately.
-- *Signed-in devices:* see every browser/phone, sign one out, or **Sign out all others**.
-- *Recent security activity:* sign-ins, failures, lockouts.
-- *Sign out* keeps this device's data; *Sign out & erase this device* deletes it.
-- After 5 wrong passwords, sign-in pauses (5 min, then longer). After 5 wrong *unlock* attempts, you must sign in online again.
+**Sections.** Hide what you don't use (the data is kept) and pick the four sections for the phone's bottom bar.
+
+**Security & privacy**
+- *Password:* change it. Your other devices are signed out.
+- *Passkeys:* sign in with your fingerprint, face or screen lock. Add them on the website.
+- *Two-step verification:*
+  - Scan the QR code with an authenticator app and enter a code.
+  - Save the **recovery codes** somewhere safe. Each one works once if you lose your phone.
+- *End-to-end encryption (vault):* encrypts everything with a passphrase only you know. You also get a **recovery key**: keep it safe.
+  - While it's on, the server can't read your data, so Google sync, the Telegram bot, server reminders, the API and webhooks pause.
+  - **If you lose both the passphrase and the recovery key, your data can't be recovered.**
+- *App lock* (per device):
+  - Set a passcode. Cairn locks after the idle time you choose, or when the Android app goes to the background.
+  - **Encrypt data on this device** protects the local copy too.
+  - 8 wrong passcodes erase this device's copy (your data stays on the server).
+- *Signed-in devices:* see every browser and phone, sign one out, or **Sign out all others**.
+- *Recent security activity:* sign-ins (and how), failures, changes.
+- You get an email whenever your account signs in on a new device.
 
 **Notifications**
-- Master switch, then choose what to hear about: reminders, events, timed tasks, schedule items, bills, evening check-in (if habits are left), morning brief.
-- *Heads-up time* (minutes before), brief and check-in times, **quiet hours**.
-- *On this device:* allow notifications and **Send test**. On Android they're scheduled with the phone and arrive even when the app is closed. In a browser they arrive while Cairn is open.
-- *Push from the server:* connect **ntfy** (free app) or **Telegram** to get notifications even when no device has Cairn open (needs the scheduled job described in DEPLOYMENT.md).
+- What to hear about:
+  - reminders, events, timed tasks, schedule items, bills
+  - evening check-in, morning brief
+  - **birthdays & countdowns**, a **journal nudge**
+- Heads-up time, the times for the brief, check-in and journal nudge, and **quiet hours**.
+- *On this device:* allow notifications and **Send test**.
+  - On Android they're scheduled with the phone and arrive even when the app is closed.
+  - In a browser they arrive while Cairn is open.
+- *Push from the server:* **ntfy**, the **Telegram bot**, or your own Telegram bot.
 
-**Integrations:** import calendars, create a calendar subscription link, API tokens for Shortcuts/Tasker/Zapier, webhooks. See [API.md](API.md).
+**Integrations:**
+- Google Calendar
+- the Telegram bot
+- **import** from Todoist, Notion, Markdown notes and bank CSVs
+- ready-made recipes for Shortcuts, Tasker, Zapier, Make, n8n and Home Assistant
+- calendar feeds, API tokens and webhooks
 
-**Data & sync:** sync status and **Sync now**, *Rebuild local copy* if a device looks out of date, **Export JSON** (full backup) and **Import JSON**.
+See [API.md](API.md).
+
+**Data & sync**
+- Sync status and **Sync now**.
+- *Re-upload* or *Rebuild local copy*, if devices disagree.
+- **Export JSON** (a full backup) and **Import JSON**.
 
 ---
 
@@ -154,8 +289,14 @@ The last 30 or 90 days: average and best day, days logged, workouts, spending; c
 | `e` | `e 499 movie tickets` | expense (category *Other*) |
 | `g` | `g oat milk` | item on your newest grocery list |
 | `n` | `n idea for the weekend…` | new notebook page |
+| `j` | `j long walk, felt good` | a line in today's journal |
+| `w` | `w 2` | two glasses of water |
+| `b` | `b The Overstory` | your reading/watch list |
+| `ev` | `ev dentist fri 10:30` | calendar event |
 
-Or type any section name to jump there; also *Sync now*, *Lock*, *Toggle dark mode*.
+Add `today`, `tomorrow` or a weekday, and a time like `17:30` or `5pm`, to most of them. The same commands work in the **Telegram bot** and the capture API.
+
+Or type any section name to jump there. You can also type *Start focus*, *Journal*, *Appearance*, *Security*, *Sync now*, *Lock* or *Toggle dark mode*.
 
 ## FAQ
 
@@ -163,4 +304,10 @@ Or type any section name to jump there; also *Sync now*, *Lock*, *Toggle dark mo
 **I edited the same thing on two devices.** The most recent edit wins for that item.
 **I deleted something by mistake.** Use *Undo* on the message that appears. Otherwise restore from a JSON backup.
 **Can I use it on iPhone?** Open the website in Safari → Share → *Add to Home Screen*.
-**How do I change the password?** It's set on the server; see DEPLOYMENT.md → *Change the password later*.
+**How do I change the password?** Settings → Security & privacy → Password. If you forgot it, use *Forgot password?* on the sign-in screen.
+
+**Can I share from other apps?** On Android, use Share → **Cairn** to save text or a link as a task, note, groceries, a journal line or a read/watch-later item.
+
+**Is there a widget?** Yes, on Android: long-press the home screen → Widgets → *Cairn · Today*.
+
+**Who can see my data?** Only you. With end-to-end encryption on, not even the server can read it. See [SECURITY.md](SECURITY.md).

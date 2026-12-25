@@ -18,6 +18,8 @@ export async function initApi() {
 }
 
 export const apiBase = () => base;
+export const defaultServer = () => (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+export const deviceName = () => (isNative ? 'Android app' : /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) ? 'Mobile browser' : 'Browser');
 export const hasNativeToken = () => Boolean(token);
 
 export async function setServer(url: string) {
@@ -55,7 +57,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     throw new ApiError(0, { error: 'network', message: 'Can’t reach the server' });
   }
   const body = res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : await res.text();
-  if (res.status === 401 && path !== '/auth/login') for (const h of unauthorizedHandlers) h();
+  if (res.status === 401 && (!path.startsWith('/auth/') || path === '/auth/session' || path === '/auth/me')) for (const h of unauthorizedHandlers) h();
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
 }

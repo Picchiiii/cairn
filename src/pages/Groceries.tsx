@@ -45,7 +45,69 @@ export default function Groceries() {
         )}
       </div>
       <Meals targetList={sel} />
+      <div style={{ height: 14 }} />
+      <Recipes targetList={sel} />
     </div>
+  );
+}
+
+async function editRecipe(r?: Rec) {
+  const v = await showForm({
+    title: r ? 'Edit recipe' : 'New recipe',
+    wide: true,
+    fields: [
+      { name: 'title', label: 'Name', type: 'text', required: true, placeholder: 'Lemon dal' },
+      { name: 'minutes', label: 'Time (minutes)', type: 'number', min: 0 },
+      { name: 'servings', label: 'Servings', type: 'number', min: 1 },
+      { name: 'tags', label: 'Tags', type: 'text', hint: 'comma separated, e.g. quick, vegetarian' },
+      { name: 'ingredients', label: 'Ingredients', type: 'textarea', hint: 'one per line', placeholder: '1 cup red lentils\n1 lemon\n2 cloves garlic' },
+      { name: 'steps', label: 'Method', type: 'textarea' },
+      { name: 'url', label: 'Source link', type: 'url', hint: 'optional' },
+    ],
+    initial: r ?? { servings: 2 },
+    danger: r ? { label: 'Delete', onClick: () => { const prev = remove('recipes', r.id); if (prev) toast('Recipe deleted', { label: 'Undo', onClick: () => restore('recipes', prev) }); } } : undefined,
+  });
+  if (v) put('recipes', { ...r, ...v });
+}
+
+function Recipes({ targetList }: { targetList?: Rec }) {
+  const recipes = [...useCollection('recipes')].sort((a, b) => a.title.localeCompare(b.title));
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = recipes.filter((r) => !q || `${r.title} ${r.tags ?? ''} ${r.ingredients ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const toList = (r: Rec) => {
+    const ing = String(r.ingredients ?? '').split(/\n/).map((s) => s.trim()).filter(Boolean);
+    if (!ing.length) return toast('This recipe has no ingredients yet');
+    const listId = targetList?.id ?? put('groceryLists', { title: 'Groceries', date: today() });
+    putMany('groceryItems', ing.map((name) => ({ listId, name, qty: '', done: false, aisle: guessAisle(name) })));
+    toast(`${ing.length} ingredients added`);
+  };
+  return (
+    <Card title="Recipes" meta={recipes.length || undefined} action={<PlusButton label="New recipe" onClick={() => editRecipe()} />}>
+      {recipes.length > 4 && <input className="input" style={{ marginBottom: 10 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recipes or ingredients" aria-label="Search recipes" />}
+      <div className="recipe-grid">
+        {shown.map((r) => (
+          <div key={r.id} className="recipe">
+            <button className="recipe-head" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
+              <b>{r.title}</b>
+              <span className="small muted">{[r.minutes ? `${r.minutes} min` : '', r.servings ? `serves ${r.servings}` : '', r.tags].filter(Boolean).join(' · ')}</span>
+            </button>
+            {open === r.id && (
+              <div className="recipe-body">
+                {r.ingredients && <ul>{String(r.ingredients).split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                {r.steps && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{r.steps}</p>}
+                {r.url && <a className="link" href={r.url} target="_blank" rel="noreferrer">Source</a>}
+              </div>
+            )}
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="btn sm" onClick={() => toList(r)}>Ingredients → list</button>
+              <button className="btn sm ghost" onClick={() => editRecipe(r)}>Edit</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {!shown.length && <Empty>{q ? 'No recipes match.' : 'Save the dishes you cook often. Pick them in the meal planner and send ingredients to your list in one tap.'}</Empty>}
+    </Card>
   );
 }
 
@@ -133,10 +195,12 @@ function Meals({ targetList }: { targetList?: Rec }) {
   const slots: string[] = p.mealSlots?.length ? p.mealSlots : ['Breakfast', 'Lunch', 'Dinner'];
   const t0 = today();
 
+  const recipes = useCollection('recipes');
   const edit = async (d: string, slot: string, m?: Rec) => {
     const v = await showForm({
       title: `${slot} · ${dayName(d)}`,
       fields: [
+        ...(recipes.length ? [{ name: 'recipeId', label: 'From a recipe', type: 'select' as const, options: [{ value: '', label: 'No recipe' }, ...recipes.map((r) => ({ value: r.id, label: r.title }))], hint: 'fills the meal and ingredients' }] : []),
         { name: 'text', label: 'Meal', type: 'text', placeholder: 'Overnight oats + protein bar' },
         { name: 'notes', label: 'Notes', type: 'text', hint: 'e.g. “Art: chicken instead of tofu”' },
         { name: 'ingredients', label: 'Ingredients', type: 'textarea', hint: 'comma or line separated, sent to your grocery list' },
@@ -144,7 +208,9 @@ function Meals({ targetList }: { targetList?: Rec }) {
       initial: m,
       danger: m ? { label: 'Clear', onClick: () => remove('meals', m.id) } : undefined,
     });
-    if (v) put('meals', { id: m?.id ?? `${d}:${slot}`, date: d, slot, ...v });
+    if (!v) return;
+    const r = v.recipeId && v.recipeId !== m?.recipeId ? recipes.find((x) => x.id === v.recipeId) : null;
+    put('meals', { id: m?.id ?? `${d}:${slot}`, date: d, slot, ...v, ...(r ? { text: v.text || r.title, ingredients: v.ingredients || (r.ingredients ?? '') } : {}) });
   };
 
   const copyLastWeek = () => {

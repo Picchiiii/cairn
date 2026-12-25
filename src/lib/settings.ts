@@ -17,15 +17,20 @@ export const DEFAULTS = {
   notifications: {
     enabled: true,
     channels: { device: true, ntfy: false, telegram: false },
-    types: { reminders: true, events: true, tasks: true, schedule: false, bills: true, habits: true, brief: true },
+    types: { reminders: true, events: true, tasks: true, schedule: false, bills: true, habits: true, brief: true, birthdays: true, journal: false },
     leadMinutes: 10,
     briefTime: '07:30',
     eveningTime: '21:00',
+    journalTime: '21:30',
     quietStart: '22:30',
     quietEnd: '07:00',
   },
   fitness: { weeklyGoal: 5 },
   money: { monthlyBudget: 0 },
+  nav: { hidden: [] as string[], mobile: ['today', 'work', 'calendar', 'money'] as string[] },
+  focus: { focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, dailyGoal: 4, autoBreak: true, sound: true },
+  health: { sleepTarget: 8, cycleLength: 28, periodLength: 5, trackCycle: false, caffeineLimit: 3 },
+  journal: { prompts: true, gratitude: true },
 };
 
 export type SettingsId = keyof typeof DEFAULTS;
@@ -53,12 +58,3 @@ export function useSettings<K extends SettingsId>(id: K): [Settings<K>, (patch: 
   return [merge(id, rec), (patch) => saveSettings(id, patch)];
 }
 
-// ─── Theme (per device) ─────────────────────────────────────────────────────
-export type Theme = 'light' | 'dark' | 'system';
-export const getTheme = (): Theme => (localStorage.getItem('cairn.theme') as Theme) || 'system';
-export function applyTheme(t: Theme = getTheme()) {
-  localStorage.setItem('cairn.theme', t);
-  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0B0B0B' : '#F4F4F2');
-}

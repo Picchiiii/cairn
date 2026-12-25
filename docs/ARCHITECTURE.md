@@ -4,17 +4,18 @@
 
 ```
 ┌──────────── Client (web or Android WebView) ────────────┐        ┌────── Vercel function (Hono) ──────┐      ┌── Turso ──┐
-│ React UI ─ reads ─▶ in-memory store ◀─ applyRemote ─┐    │        │ /api/auth/*   sessions, lockout     │      │ records   │
+│ React UI ─ reads ─▶ in-memory store ◀─ applyRemote ─┐    │        │ /api/auth/*   accounts, 2FA, keys   │      │ records   │
 │        └─ writes ─▶ store ─▶ IndexedDB (records)    │    │  HTTPS │ /api/sync     push + pull by seq    │ SQL  │ sessions  │
 │                          └─▶ outbox ─▶ sync engine ─┴────┼───────▶│ /api/v1/*     tokens, capture       │─────▶│ tokens…   │
-│ lock (PBKDF2 verifier) · notifications (OS / browser)    │        │ /api/cron     ntfy/Telegram, feeds  │      └───────────┘
+│ vault (E2E) · device lock · notifications · widget/share │        │ /api/cron     reminders, Google     │      └───────────┘
 └──────────────────────────────────────────────────────────┘        └─────────────────────────────────────┘
 ```
 
 - **Front end:** React 19 + TypeScript, Vite. No UI framework; a small design-system layer (`src/components/ui.tsx`, `src/styles.css`).
 - **Back end:** a single [Hono](https://hono.dev) app (`server/app.ts`) served by one Vercel Node function (`api/index.ts`) and by `server/dev.ts` locally.
 - **Database:** Turso (libSQL/SQLite) through `@libsql/client`. Local dev uses a SQLite file with the same client.
-- **Android:** Capacitor wraps the same build; native plugins for notifications, preferences and app lifecycle.
+- **Android:** Capacitor wraps the same build. It uses plugins for notifications, preferences and app lifecycle, plus a small `CairnBridge` plugin for the home-screen widget and Share → Cairn.
+- **Email:** Resend, through `server/email.ts`. **Passkeys:** SimpleWebAuthn. **Google:** OAuth + Calendar API v3 (`server/google.ts`). **Telegram:** one shared bot with a webhook (`server/telegram.ts`).
 
 ## Local-first data model
 
@@ -48,19 +49,45 @@ Triggers: app start, 1.2 s after any local write (debounced), coming online, ret
 
 `src/lib/store.ts` keeps all live records in memory (fast, synchronous reads for React via `useSyncExternalStore`), writes through to IndexedDB (`records`, `outbox`, `meta` stores) and notifies subscribers per collection. At personal scale (tens of thousands of records) this is instant; see *Scaling* for beyond.
 
-## Auth flow
+## Accounts & auth
 
 ```
-password ─▶ /auth/login ─(scrypt verify, throttle)─▶ session row (sha256(token))
-   web:     Set-Cookie __Host-cairn_session (HttpOnly, Secure, SameSite=Strict)
-   android: { token } → app-private Preferences → Authorization: Bearer
-   both:    client derives PBKDF2 verifier → offline unlock for the device lock
+sign-up ─▶ users(email, scrypt hash) ─▶ email_tokens (hash) ─▶ verify link
+sign-in ─▶ throttle(ip, account, global) ─▶ scrypt verify ─▶ [TOTP / recovery code] ─▶ session (sha256(token))
+passkey ─▶ challenges (5 min, single-use) ─▶ WebAuthn verify (rpID = APP_URL host) ─▶ session
+   web:     Set-Cookie __Host-cairn_session (HttpOnly, Secure, SameSite=Strict) + X-Cairn-Client header on writes
+   android: { token: cs_… } → app-private Preferences → Authorization: Bearer
 ```
+
+- **Tables:**
+  - `users`: email, password hash, TOTP seed (sealed), vault blob
+  - `sessions`, `passkeys`, `email_tokens`, `recovery_codes`, `known_devices` (for new-device alerts)
+  - `challenges`: WebAuthn challenges, 2FA tickets, OAuth state, Telegram link codes
+  - `rate_limits`, `auth_throttle`, `audit_log`
+- **Server secrets** (TOTP seeds, Google tokens) are sealed with AES-256-GCM under `APP_SECRET` (`server/crypto.ts`).
+- **Isolation:** every user-data query filters by `user_id`, and `USER_TABLES` lists what account deletion clears.
+
+## End-to-end encryption (vault)
+
+```
+data key (random AES-256) ─wrap─▶ PBKDF2(passphrase, 600k)  ┐
+                          └wrap─▶ recovery key (random)     ┴─▶ users.vault (server stores only wrapped copies)
+push:  record.data ─AES-GCM(data key)─▶ { "$e": "<iv+ciphertext>" }
+pull:  { "$e" } ─decrypt─▶ record.data            (src/lib/vault.ts, src/lib/cipher.ts)
+```
+
+- With the vault on, `/api/sync` rejects any non-sealed record with `409 vault_requires_encryption`. Server features that read data are switched off.
+- **Device encryption** works the same way, one layer down. `src/lib/idb.ts` encrypts every stored row with a device key wrapped by the app-lock passcode.
 
 ## Notifications
 
 - **Device:** `computeUpcoming()` (`src/lib/notifications.ts`) derives due items from local data and settings; Android schedules up to 60 of them for the next 72 h with the OS (rescheduled on any data change), the web uses timers while open.
-- **Server:** `/api/cron/tick` runs the same rules in the user's time zone with a dedupe log (`notification_log`), then sends through ntfy/Telegram. It also refreshes imported calendar feeds.
+- **Server:** `/api/cron/tick` loops over the accounts that have channels, feeds or Google connected, skipping vault and disabled accounts. For each one it:
+  - runs the same rules in the user's time zone, with a dedupe log (`notification_log`, keyed by user);
+  - sends through ntfy or Telegram;
+  - refreshes iCal feeds and syncs Google Calendar.
+
+  A time budget keeps each run inside the function limit.
 
 ## Code map
 
@@ -68,24 +95,30 @@ password ─▶ /auth/login ─(scrypt verify, throttle)─▶ session row (sha2
 |---|---|
 | `shared/collections.ts` | Collection whitelist + wire types (shared by both sides) |
 | `server/db.ts` | Client, append-only migrations, audit log |
-| `server/auth.ts` | Password hashing/verify, throttle, sessions, token middleware |
+| `server/auth.ts` | Password hashing, throttles, rate limits, sessions, token middleware |
+| `server/accounts.ts` | Sign-up, sign-in, verification, reset, 2FA, passkeys, sessions, vault, deletion |
+| `server/crypto.ts` · `server/totp.ts` · `server/email.ts` | Sealing secrets · RFC 6238 TOTP · Resend + email templates |
+| `server/google.ts` · `server/telegram.ts` · `server/capture.ts` | Google Calendar sync · Telegram bot · quick-add → records |
+| `server/release.ts` | Latest GitHub release for the download page |
+| `shared/quickadd.ts` | The quick-add grammar used by the palette, the bot and the API |
 | `server/records.ts` | LWW upserts, pulls, listing |
 | `server/integrations.ts` | Webhooks, SSRF guard, ICS import/export, ntfy/Telegram, notification tick |
 | `server/app.ts` | Routes |
-| `src/lib/*` | store, sync, idb, api, lock, notifications, dates, domain rules, settings, seed |
-| `src/pages/*` | One screen each |
+| `src/lib/*` | store, sync, idb (+ cipher), api, vault, lock, theme, native bridge, notifications, dates, domain rules, settings, seed |
+| `src/pages/*` | One screen each; `pages/public/*` for the landing, download and legal pages; `pages/settings/*` for security and integrations |
+| `android/` | Capacitor project + `CairnBridgePlugin`, `CairnWidget` |
+| `.github/workflows/` | `android-release.yml` (APK → Releases), `notify.yml` (cron) |
 
-## Scaling to more users
+## Scaling
 
-The single-user choice is isolated to a few places; everything else is already keyed by `user_id`:
+Cairn is multi-user: every table is keyed by `user_id`, sign-up is open, and the cron loops over accounts. To grow beyond what one database and function handle comfortably:
 
-1. **Users:** add `email`, `password_hash` to `users`; replace the env-password check in `/auth/login` with a per-user lookup (keep the throttle); add sign-up/invite.
-2. **Ids:** replace the `OWNER_ID` constant in `createSession` and the cron with the session's user / a loop over users.
-3. **Isolation:** all queries already filter by `user_id`; add composite indexes as data grows (`records(user_id, collection, updated_at)`).
-4. **Big accounts:** load collections lazily on the client instead of all at once; paginate `/v1` lists.
-5. **Heavier write load or strict isolation:** Turso supports a database per user; `db()` becomes `db(userId)`.
-6. **Sharing:** add a `space_id` beside `user_id` on records and resolve membership in the middleware.
-7. **Background work:** move webhook fan-out and feed refresh to a queue (e.g. Vercel Queues / QStash).
+1. **Indexes:** add composite indexes as data grows, e.g. `records(user_id, collection, updated_at)`.
+2. **Big accounts:** load collections lazily on the client instead of all at once, and paginate `/v1` lists.
+3. **Write load or strict isolation:** Turso supports a database per user, so `db()` becomes `db(userId)`.
+4. **Background work:** move the cron fan-out (reminders, Google, feeds, webhooks) to a queue such as Vercel Queues or QStash, with one job per user.
+5. **Sharing:** add a `space_id` next to `user_id` on records and resolve membership in the middleware.
+6. **Email volume:** Resend scales as it is. Add a suppression list and bounce webhooks.
 
 ## Adding a feature
 
