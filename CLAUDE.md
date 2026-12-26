@@ -29,6 +29,8 @@ If a step can't be done (phone not connected, CI failing), say so plainly. Don't
 - **Database:** migrations in `server/db.ts` are append-only; add a new entry and never edit an applied one. New synced data types only need a name in `shared/collections.ts` (no migration).
 - **Vault:** with the vault on, the server stores only `{ $e }` ciphertext. Server-side features must not depend on reading record contents.
 - **Themes:** palette tokens live in `src/styles.css` (`:root[data-palette=…]`) and swatches in `src/lib/theme.ts`. New colours must keep `--ink-3` ≥ 4.5:1 on `--surface` and text on `--accent` ≥ 4.5:1 in light and dark.
+- **No long dashes:** never use em or en dashes (U+2014, U+2013) anywhere: UI copy, docs, legal pages, emails, commit messages, release notes. Use "-" instead. `npm test` (tests/content.test.mjs) fails on them.
+- **Link previews:** every public link needs its own preview: a title, a description and a 1200x630 PNG (not WebP) for og:image/twitter:image, so WhatsApp, LinkedIn and X show it. When adding or renaming a public page, add it to `scripts/share-meta.json` and to `SHAREABLE` in `src/lib/router.ts`, run `python scripts/og_images.py`, add its rewrite in `vercel.json`, commit `public/og/*.png`, and check the live page's `<title>` and `og:image` with curl after deploying.
 - **Consent:** Health, Fitness and Self-care stay behind the health-data consent (`src/components/Consent.tsx`). Sign-up needs both the terms and the age (`MIN_AGE`) confirmations.
 
 ## Map
