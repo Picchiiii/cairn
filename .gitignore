@@ -16,3 +16,5 @@ android/local.properties
 
 .vercel
 .env*.local
+tests/.shots
+CLAUDE.local.md

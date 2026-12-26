@@ -46,8 +46,10 @@ Cairn holds personal data: routines, health, a journal, money. It is private by 
 
 | Layer | Default | Setting |
 |---|---|---|
-| Absolute lifetime | 30 days | `SESSION_MAX_AGE_DAYS` |
-| Idle timeout (server) | 72 h | `SESSION_IDLE_HOURS` |
+| Absolute lifetime, "Keep me signed in" on (and the app) | 30 days | `SESSION_MAX_AGE_DAYS` |
+| Idle timeout, "Keep me signed in" on | 14 days | `SESSION_REMEMBER_IDLE_DAYS` |
+| Absolute lifetime, "Keep me signed in" off | 12 h, and the cookie ends when the browser closes | `SESSION_SHORT_HOURS` |
+| Idle timeout, "Keep me signed in" off | 72 h | `SESSION_IDLE_HOURS` |
 | Device auto-lock | off until you set a passcode | Settings → Security & privacy → App lock |
 
 - Session tokens are 256-bit random values. Only their SHA-256 is stored.
@@ -145,3 +147,14 @@ Device notifications, imports, export and sync keep working.
 2. Rotate `APP_SECRET` only if it leaked. This disables everyone's 2FA seeds and Google connections, and they have to set them up again.
 
 Report vulnerabilities privately through the repository's security advisories.
+
+## Legal, consent and retention
+
+- **Documents:** Privacy notice, Terms of service and Cookies & storage live at `/#/privacy`, `/#/terms`, `/#/cookies` (source: `src/pages/public/Legal.tsx`). Their version is `LEGAL_VERSION` in `shared/legal.ts`.
+- **Sign-up** requires two ticks: agreement to the terms and privacy notice, and age (`MIN_AGE`, 18). The server refuses sign-up without both (`acceptTerms`, `confirmAge`) and stores `terms_version` and `terms_accepted_at` on the user, plus an audit entry.
+- **Changes:** bump `LEGAL_VERSION` when a document changes in a way that matters. Every signed-in user then sees a blocking "Our terms have been updated" screen until they accept (`POST /api/auth/accept-terms`) or sign out.
+- **Health data** (special-category data under GDPR): Health, Fitness and Self-care ask for explicit consent before first use. The consent is stored in the synced `settings/consents` record and can be withdrawn in Settings → About.
+- **Google:** connecting shows what is accessed first; the privacy notice carries the Google API Limited Use statement.
+- **Storage:** only an essential session cookie and on-device storage, so no consent banner is legally needed; the website shows a one-time informational notice anyway.
+- **Retention** (enforced by the daily cron): audit log 180 days, ended sessions 30 days, expired email links and challenges after a day. Account deletion also deletes that user's audit log.
+- **Vulnerability reports:** `/.well-known/security.txt` points to GitHub private security advisories.

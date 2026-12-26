@@ -5,6 +5,7 @@ import { attemptsLeft, verifyLocal } from '../lib/lock';
 import { deviceId, isNative } from '../lib/platform';
 import { navigate } from '../lib/router';
 import { unlockVault } from '../lib/vault';
+import { LEGAL_VERSION, MIN_AGE } from '../../shared/legal';
 
 export function Logo({ size = 44 }: { size?: number }) {
   return (
@@ -20,12 +21,16 @@ export function Logo({ size = 44 }: { size?: number }) {
 
 export function PasswordInput({ value, onChange, autoFocus, placeholder = 'Password', autoComplete = 'current-password', label }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; placeholder?: string; autoComplete?: string; label?: string }) {
   const [show, setShow] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const checkCaps = (e: React.KeyboardEvent | React.MouseEvent) => setCaps(Boolean(e.getModifierState?.('CapsLock')));
   return (
     <div style={{ position: 'relative' }}>
       <input
         className="input" type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)}
+        onKeyDown={checkCaps} onKeyUp={checkCaps} onClick={checkCaps} onBlur={() => setCaps(false)}
         placeholder={placeholder} autoComplete={autoComplete} autoFocus={autoFocus} aria-label={label ?? placeholder} style={{ paddingRight: 46 }}
       />
+      {caps && <span className="caps-hint" role="status">Caps Lock is on</span>}
       <button type="button" className="icon-btn" style={{ position: 'absolute', right: 7, top: '50%', transform: 'translateY(-50%)' }} onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>
         {show ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
@@ -135,8 +140,10 @@ export function LoginScreen({ onDone, reason }: { onDone: () => void; reason?: s
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [ticket, setTicket] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
+  const [remember, setRemember] = useState(localStorage.getItem('cairn.remember') !== '0');
   const wait = useCountdown(lockedUntil);
-  const common = () => ({ kind: isNative ? 'native' : 'web', deviceName: deviceName(), deviceId: deviceId() });
+  const common = () => ({ kind: isNative ? 'native' : 'web', deviceName: deviceName(), deviceId: deviceId(), remember: isNative || remember });
+  const toggleRemember = (v: boolean) => { setRemember(v); localStorage.setItem('cairn.remember', v ? '1' : '0'); };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -183,7 +190,14 @@ export function LoginScreen({ onDone, reason }: { onDone: () => void; reason?: s
         <ServerField />
         <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="username webauthn" aria-label="Email" required autoFocus={!email} />
         <PasswordInput value={password} onChange={setPassword} autoFocus={Boolean(email)} />
-        <div className="row between"><span /><a className="link" href="#/forgot">Forgot password?</a></div>
+        <div className="row between">
+          {isNative ? <span /> : (
+            <label className="row small remember" title="Off: you’re signed out when the browser closes or after 12 hours. Use on shared computers.">
+              <input type="checkbox" checked={remember} onChange={(e) => toggleRemember(e.target.checked)} /> Keep me signed in
+            </label>
+          )}
+          <a className="link" href="#/forgot">Forgot password?</a>
+        </div>
         <button className="btn primary lg block" disabled={busy || !password || !email || Boolean(wait)}>
           {wait ? `Try again in ${wait}` : busy ? 'Signing in…' : 'Sign in'}
         </button>
@@ -244,6 +258,7 @@ export function SignupScreen({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [terms, setTerms] = useState(false);
+  const [age, setAge] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -252,7 +267,7 @@ export function SignupScreen({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setErr('');
     try {
-      const res = await api<Session & { verify?: boolean }>('/auth/signup', { body: { name, email, password, acceptTerms: terms, kind: isNative ? 'native' : 'web', deviceName: deviceName(), deviceId: deviceId() } });
+      const res = await api<Session & { verify?: boolean }>('/auth/signup', { body: { name, email, password, acceptTerms: terms, confirmAge: age, termsVersion: LEGAL_VERSION, kind: isNative ? 'native' : 'web', deviceName: deviceName(), deviceId: deviceId() } });
       localStorage.setItem('cairn.lastEmail', email.trim());
       if (res.verify) setSent(true);
       else await finish(res, onDone);
@@ -286,15 +301,28 @@ export function SignupScreen({ onDone }: { onDone: () => void }) {
         <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" aria-label="Email" required />
         <PasswordInput value={password} onChange={setPassword} placeholder="Password (10+ characters)" autoComplete="new-password" />
         <StrengthMeter value={password} />
-        <label className="row small" style={{ alignItems: 'flex-start', gap: 10, color: 'var(--ink-2)', cursor: 'pointer' }}>
-          <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} style={{ marginTop: 3 }} />
-          <span>I agree to the <a className="link" href="#/terms">terms</a> and <a className="link" href="#/privacy">privacy notice</a>.</span>
-        </label>
-        <button className="btn primary lg block" disabled={busy || !email || s.score < 2 || !terms}>{busy ? 'Creating…' : 'Create account'}</button>
+        <LegalChecks terms={terms} setTerms={setTerms} age={age} setAge={setAge} />
+        <button className="btn primary lg block" disabled={busy || !email || s.score < 2 || !terms || !age}>{busy ? 'Creating…' : 'Create account'}</button>
         <div className="auth-err" role="alert">{err}</div>
         <p className="small muted" style={{ textAlign: 'center', margin: 0 }}>Already have an account? <a className="link" href="#/login">Sign in</a></p>
       </form>
     </AuthLayout>
+  );
+}
+
+/** The two confirmations every account needs: agreement to the terms and privacy notice, and the age limit. */
+export function LegalChecks({ terms, setTerms, age, setAge }: { terms: boolean; setTerms: (v: boolean) => void; age: boolean; setAge: (v: boolean) => void }) {
+  return (
+    <div className="legal-checks">
+      <label>
+        <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+        <span>I have read and agree to the <a className="link" href="#/terms" target="_blank" rel="noreferrer">Terms of service</a> and the <a className="link" href="#/privacy" target="_blank" rel="noreferrer">Privacy notice</a>, including how health information is handled.</span>
+      </label>
+      <label>
+        <input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} />
+        <span>I am {MIN_AGE} or older.</span>
+      </label>
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "cairn",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.1.0",
   "type": "module",
   "description": "Cairn: a calm, local-first planner for everyone. Web + Android, synced through Turso.",
   "scripts": {
@@ -17,7 +17,10 @@
     "android:build": "npm run android:sync && cd android && gradlew assembleDebug",
     "secrets": "tsx scripts/generate-secret.ts",
     "telegram:setup": "tsx --env-file-if-exists=.env scripts/telegram-setup.ts",
-    "build:native": "tsc -b && vite build --mode native"
+    "build:native": "tsc -b && vite build --mode native",
+    "test:api": "node tests/api.test.mjs",
+    "test": "npm run typecheck && npm run test:api",
+    "test:ui": "node tests/ui.mjs"
   },
   "engines": {
     "node": ">=20"

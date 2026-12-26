@@ -112,7 +112,7 @@ function Routine() {
           const steps = stepsFor(date, sec.key);
           const done = steps.filter((s) => isChecked('step', s.id, date)).length;
           return (
-            <Card key={sec.key} title={<h2 className="row"><i className="dot" style={{ background: sec.key === 'morning' ? 'var(--stone-2)' : sec.key === 'night' ? 'var(--stone-3)' : 'var(--stone-1)' }} />{sec.label}</h2>} meta={`${done}/${steps.length}`}>
+            <Card key={sec.key} title={<span className="row"><i className="dot" style={{ background: sec.key === 'morning' ? 'var(--stone-2)' : sec.key === 'night' ? 'var(--stone-3)' : 'var(--stone-1)' }} />{sec.label}</span>} meta={`${done}/${steps.length}`}>
               <div className="list">
                 {steps.map((s) => (
                   <div className="item" key={s.id}>

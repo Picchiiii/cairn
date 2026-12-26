@@ -79,6 +79,15 @@ npm run dev                   # web on http://localhost:5173, API on :8787
 
 Open the site and create an account. Without `RESEND_API_KEY`, development shows the verification email at http://localhost:8787/api/dev/mail.
 
+### Tests
+
+```bash
+npm test          # type-check + API end-to-end tests (own server, throwaway database)
+npm run test:ui   # browser smoke test with Playwright (pip install playwright && playwright install chromium)
+```
+
+Both start their own servers on spare ports with a temporary SQLite file, so they never touch Turso or send real email.
+
 ## Deploy
 
 1. Create a Turso database.

@@ -100,6 +100,12 @@ const MIGRATIONS: string[][] = [
     `CREATE INDEX IF NOT EXISTS gmap_by_gcal ON google_event_map (user_id, gcal_id)`,
     `CREATE TABLE IF NOT EXISTS telegram_links (chat_id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, username TEXT, linked_at INTEGER NOT NULL)`,
   ],
+  // v2.1: record which version of the terms each account accepted, and "keep me signed in".
+  [
+    `ALTER TABLE users ADD COLUMN terms_version TEXT`,
+    `ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER`,
+    `ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 1`,
+  ],
 ];
 
 /** Every table holding per-user rows, used when an account is deleted. */

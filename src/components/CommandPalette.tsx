@@ -7,9 +7,46 @@ import { all, get, put } from '../lib/store';
 import { toggleDark } from '../lib/theme';
 import { describeQuick, parseQuickAdd, type QuickResult } from '../../shared/quickadd';
 import { syncNow } from '../lib/sync';
-import { Overlay, toast } from './ui';
+import { Overlay, openCustom, toast } from './ui';
+import { ShortcutsHelp } from './Consent';
 
-type Cmd = { id: string; label: string; hint?: string; run: () => void; add?: boolean };
+type Cmd = { id: string; label: string; hint?: string; sub?: string; run: () => void; add?: boolean; found?: boolean };
+
+const strip = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+/** Where each kind of record lives, and the text that is searched. */
+const SEARCH: { col: Parameters<typeof all>[0]; kind: string; text: (r: any) => string; go: (r: any) => string }[] = [
+  { col: 'tasks', kind: 'Task', text: (r) => `${r.title ?? ''} ${r.note ?? ''}`, go: () => 'work' },
+  { col: 'reminders', kind: 'Reminder', text: (r) => r.text ?? '', go: () => 'today' },
+  { col: 'events', kind: 'Event', text: (r) => `${r.title ?? ''} ${r.location ?? ''}`, go: () => 'calendar' },
+  { col: 'pages', kind: 'Note', text: (r) => `${r.title ?? ''} ${strip(r.html ?? '')}`, go: (r) => `notebook?page=${r.id}` },
+  { col: 'journal', kind: 'Journal', text: (r) => `${r.text ?? ''} ${(r.gratitude ?? []).join(' ')}`, go: (r) => `journal?date=${r.id}` },
+  { col: 'goals', kind: 'Goal', text: (r) => r.title ?? '', go: () => 'focus?tab=goals' },
+  { col: 'media', kind: 'List', text: (r) => `${r.title ?? ''} ${r.notes ?? ''}`, go: () => 'life?tab=lists' },
+  { col: 'people', kind: 'Person', text: (r) => r.name ?? '', go: () => 'life?tab=people' },
+  { col: 'countdowns', kind: 'Countdown', text: (r) => r.title ?? '', go: () => 'life?tab=countdowns' },
+  { col: 'recipes', kind: 'Recipe', text: (r) => `${r.title ?? ''} ${r.ingredients ?? ''}`, go: () => 'groceries' },
+  { col: 'expenses', kind: 'Expense', text: (r) => r.note ?? '', go: () => 'money' },
+  { col: 'rules', kind: 'Rule', text: (r) => `${r.title ?? ''} ${r.text ?? ''}`, go: () => 'rules' },
+];
+
+/** Full-text search over everything on this device (works offline, and inside the vault). */
+function searchAll(q: string): Cmd[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || q.trim().length < 2) return [];
+  const out: (Cmd & { score: number })[] = [];
+  for (const s of SEARCH) {
+    for (const r of all(s.col)) {
+      const text = s.text(r).trim();
+      const low = text.toLowerCase();
+      if (!text || !words.every((w) => low.includes(w))) continue;
+      const i = low.indexOf(words[0]);
+      const label = (r.title || r.name || r.text || text).toString().replace(/\s+/g, ' ').slice(0, 80);
+      const sub = i > 40 ? `…${text.slice(i - 30, i + 60)}…` : text.length > label.length ? text.slice(0, 90) : '';
+      out.push({ id: `${s.col}:${r.id}`, label: s.col === 'journal' ? `Journal · ${r.id}` : label, sub, hint: s.kind, found: true, run: () => navigate(s.go(r)), score: (low.startsWith(words[0]) ? 0 : 1) - (r.updatedAt ?? 0) / 1e14 });
+    }
+  }
+  return out.sort((a, b) => a.score - b.score).slice(0, 12);
+}
 
 /** Applies a parsed quick-add on this device (local-first; syncs like any edit). */
 export function applyQuick(q: QuickResult): string {
@@ -59,10 +96,13 @@ export function CommandPalette({ onClose, initial = '' }: { onClose: () => void;
       { id: 'sync', label: 'Sync now', hint: 'Action', run: () => syncNow().then(() => toast('Synced')) },
       { id: 'lock', label: 'Lock Cairn', hint: 'Action', run: lockNow },
       { id: 'theme', label: 'Toggle dark mode', hint: 'Action', run: toggleDark },
+      { id: 'review', label: 'Weekly review', hint: 'Go to', run: () => navigate('focus?tab=review') },
+      { id: 'legal', label: 'Privacy, terms & cookies', hint: 'Go to', run: () => navigate('privacy') },
+      { id: 'keys', label: 'Keyboard shortcuts', hint: 'Help', run: () => openCustom((close) => <ShortcutsHelp close={close} />) },
     ];
     const quick = parseQuick(q);
     const filtered = base.filter((c) => c.label.toLowerCase().includes(q.toLowerCase().trim()));
-    return quick ? [quick, ...filtered] : filtered;
+    return [...(quick ? [quick] : []), ...filtered, ...searchAll(q)];
   }, [q]);
   useEffect(() => setSel(0), [q]);
   const run = (c?: Cmd) => {
@@ -73,7 +113,7 @@ export function CommandPalette({ onClose, initial = '' }: { onClose: () => void;
   return (
     <Overlay onClose={onClose} className="palette">
       <input
-        autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or quick-add…  (try: t call mum tomorrow 17:30)" aria-label="Command"
+        autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search everything or quick-add…  (try: t call mum tomorrow 17:30)" aria-label="Command"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(cmds.length - 1, s + 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
@@ -84,7 +124,10 @@ export function CommandPalette({ onClose, initial = '' }: { onClose: () => void;
         {cmds.map((c, i) => (
           <button key={c.id + i} className="res" role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => run(c)}>
             {c.add ? <Plus size={15} /> : <ArrowRight size={15} className="muted" />}
-            <span className="grow ellipsis">{c.label}</span>
+            <span className="grow" style={{ minWidth: 0 }}>
+              <span className="ellipsis" style={{ display: 'block' }}>{c.label}</span>
+              {c.sub && <span className="sub ellipsis" style={{ display: 'block' }}>{c.sub}</span>}
+            </span>
             {c.hint && <span className="small muted">{c.hint}</span>}
           </button>
         ))}

@@ -1,3 +1,4 @@
+import { LEGAL_VERSION, MIN_AGE } from '../shared/legal.js';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { deleteCookie } from 'hono/cookie';
@@ -31,7 +32,7 @@ const mustVerify = () => config.requireVerifiedEmail() && emailConfigured();
 export type User = {
   id: string; email: string | null; name: string | null; password_hash: string | null; email_verified_at: number | null;
   totp_secret: string | null; totp_enabled_at: number | null; totp_last_step: number | null; vault: string | null;
-  disabled_at: number | null; created_at: number;
+  disabled_at: number | null; created_at: number; terms_version: string | null; terms_accepted_at: number | null;
 };
 
 export async function userById(id: string): Promise<User | null> {
@@ -130,7 +131,9 @@ async function finishLogin(c: Context, user: User, b: any, method: string) {
   const deviceName = deviceNameOf(b, kind);
   const ip = clientIp(c);
   const ua = userAgent(c);
-  const session = await issueSession(c, user.id, kind, deviceName);
+  // The Android app keeps its token in secure storage, so it always stays signed in.
+  const remember = kind === 'native' || b.remember !== false;
+  const session = await issueSession(c, user.id, kind, deviceName, remember);
   await audit(user.id, 'login.success', ip, ua, { kind, method });
   const deviceHash = sha256(`${user.id}:${str(b.deviceId, 64) || ua}`);
   const known = await db().execute({ sql: `SELECT COUNT(*) AS n, SUM(device_hash = ?) AS me FROM known_devices WHERE user_id = ?`, args: [deviceHash, user.id] });
@@ -159,7 +162,8 @@ publicAuth.post('/signup', async (c) => {
   if (!validEmail(email)) return c.json({ error: 'bad_email', message: 'Enter a valid email address.' }, 400);
   const problem = passwordProblem(password, email);
   if (problem) return c.json({ error: 'weak_password', message: problem }, 400);
-  if (b.acceptTerms !== true) return c.json({ error: 'terms', message: 'Please accept the terms to continue.' }, 400);
+  if (b.acceptTerms !== true) return c.json({ error: 'terms', message: 'Please accept the terms and privacy notice to continue.' }, 400);
+  if (b.confirmAge !== true) return c.json({ error: 'age', message: `You must be at least ${MIN_AGE} to create an account.` }, 400);
   const hash = await hashPassword(password); // always, so both branches take the same time
   const existing = await userByEmail(email);
   if (existing) {
@@ -178,14 +182,14 @@ publicAuth.post('/signup', async (c) => {
   const id = owner && !owner.email ? 'owner' : newId();
   const verifiedAt = mustVerify() ? null : now;
   if (id === 'owner') {
-    await db().execute({ sql: `UPDATE users SET email = ?, name = ?, password_hash = ?, email_verified_at = ?, password_changed_at = ? WHERE id = 'owner'`, args: [email, name || null, hash, verifiedAt, now] });
+    await db().execute({ sql: `UPDATE users SET email = ?, name = ?, password_hash = ?, email_verified_at = ?, password_changed_at = ?, terms_version = ?, terms_accepted_at = ? WHERE id = 'owner'`, args: [email, name || null, hash, verifiedAt, now, LEGAL_VERSION, now] });
   } else {
     await db().batch([
-      { sql: `INSERT INTO users (id, name, email, password_hash, email_verified_at, created_at, password_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, args: [id, name || null, email, hash, verifiedAt, now, now] },
+      { sql: `INSERT INTO users (id, name, email, password_hash, email_verified_at, created_at, password_changed_at, terms_version, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, args: [id, name || null, email, hash, verifiedAt, now, now, LEGAL_VERSION, now] },
       { sql: `INSERT OR IGNORE INTO sync_counters (user_id, seq) VALUES (?, 0)`, args: [id] },
     ], 'write');
   }
-  await audit(id, 'signup', ip, userAgent(c));
+  await audit(id, 'signup', ip, userAgent(c), { terms: LEGAL_VERSION });
   if (mustVerify()) {
     await sendVerification({ id, email, name });
     return c.json({ ok: true, verify: true });
@@ -238,7 +242,7 @@ publicAuth.post('/login', async (c) => {
     return c.json({ error: 'email_unverified', message: 'Confirm your email first. We just sent you a new link.' }, 403);
   }
   if (user.totp_enabled_at) {
-    const ticket = await putChallenge('2fa', user.id, { kind: kindOf(b), deviceName: str(b.deviceName, 80), deviceId: str(b.deviceId, 64) }, 5 * 60_000);
+    const ticket = await putChallenge('2fa', user.id, { kind: kindOf(b), deviceName: str(b.deviceName, 80), deviceId: str(b.deviceId, 64), remember: b.remember !== false }, 5 * 60_000);
     return c.json({ needs2fa: true, ticket });
   }
   return finishLogin(c, user, b, 'password');
@@ -361,7 +365,17 @@ const isResponse = (x: unknown): x is Response => x instanceof Response;
 
 accountAuth.get('/session', async (c) => {
   const u = await userById(c.get('userId'));
-  return c.json({ ok: true, userId: c.get('userId'), email: u?.email, vault: Boolean(u?.vault), idleMs: config.idleMs(), now: Date.now() });
+  return c.json({ ok: true, userId: c.get('userId'), email: u?.email, vault: Boolean(u?.vault), idleMs: config.idleMs(), now: Date.now(), termsVersion: u?.terms_version ?? null, legalVersion: LEGAL_VERSION });
+});
+
+/** Accept the current terms and privacy notice (asked again whenever they change). */
+accountAuth.post('/accept-terms', async (c) => {
+  const b = await readJson(c);
+  if (b.version !== LEGAL_VERSION) return c.json({ error: 'stale', message: 'The terms changed again. Reload and review them.', legalVersion: LEGAL_VERSION }, 409);
+  if (b.confirmAge !== true) return c.json({ error: 'age', message: `You must be at least ${MIN_AGE} to use Cairn.` }, 400);
+  await db().execute({ sql: `UPDATE users SET terms_version = ?, terms_accepted_at = ? WHERE id = ?`, args: [LEGAL_VERSION, Date.now(), c.get('userId')] });
+  await audit(c.get('userId'), 'terms.accepted', clientIp(c), userAgent(c), { terms: LEGAL_VERSION });
+  return c.json({ ok: true });
 });
 
 accountAuth.get('/me', async (c) => {
@@ -620,6 +634,7 @@ accountAuth.post('/account/delete', async (c) => {
   if (str(b.confirm, 20) !== 'DELETE') return c.json({ error: 'confirm', message: 'Type DELETE to confirm.' }, 400);
   await db().batch([
     ...USER_TABLES.map((t) => ({ sql: `DELETE FROM ${t} WHERE user_id = ?`, args: [user.id] })),
+    { sql: `DELETE FROM audit_log WHERE user_id = ?`, args: [user.id] },
     { sql: `DELETE FROM users WHERE id = ?`, args: [user.id] },
   ], 'write');
   await audit(null, 'account.deleted', clientIp(c), userAgent(c), { id: user.id });

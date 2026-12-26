@@ -43,6 +43,11 @@ function Google() {
   }, []);
   if (!g) return null;
   const connect = async () => {
+    const ok = await confirmDialog('Connect Google Calendar?', {
+      detail: 'Cairn will read and write events on the calendar you pick, so both stay in sync. Google data is used only for this sync, never for ads, and is deleted when you disconnect. See the Privacy notice, section 6.',
+      confirmLabel: 'Continue to Google',
+    });
+    if (!ok) return;
     try {
       const { url } = await api('/integrations/google/start', { body: {} });
       if (isNative) window.open(url, '_system'); else location.href = url;

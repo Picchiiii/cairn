@@ -68,6 +68,7 @@ export default function Today() {
       <WeekStrip date={date} onChange={setDate} progress={(d) => dayProgress(d).pct / 100} />
 
       <FocusRow date={date} />
+      {isToday && <OverdueBar />}
 
       <div className="grid grid-today">
         <div className="stack">
@@ -84,6 +85,26 @@ export default function Today() {
           <DayNotes key={date} date={date} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Unfinished tasks from earlier days: roll them all onto today in one tap (undoable). */
+function OverdueBar() {
+  const t = today();
+  const late = all('tasks').filter((x) => !x.done && x.date && x.date < t);
+  if (!late.length) return null;
+  const move = () => {
+    const before = late.map((x) => ({ id: x.id, date: x.date }));
+    for (const x of late) put('tasks', { ...x, date: t });
+    toast(`Moved ${late.length} task${late.length > 1 ? 's' : ''} to today`, { label: 'Undo', onClick: () => before.forEach((b) => put('tasks', { ...get('tasks', b.id)!, date: b.date })) });
+  };
+  return (
+    <div className="overdue-bar fade-in" role="status">
+      <span><b>{late.length}</b> unfinished task{late.length > 1 ? 's' : ''} from earlier days</span>
+      <span className="grow" />
+      <button className="btn sm ghost" onClick={() => navigate('work')}>Review</button>
+      <button className="btn sm primary" onClick={move}>Move to today <ArrowRight size={13} /></button>
     </div>
   );
 }

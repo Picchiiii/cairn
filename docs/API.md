@@ -191,8 +191,10 @@ The web and Android apps use these endpoints. They are listed here for completen
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /signup` `{email, password, name?, acceptTerms}` | Create an account (a verification email follows) |
-| `POST /login` `{email, password}` | → session, or `{needs2fa, ticket}` → `POST /login/2fa {ticket, code}` |
+| `POST /signup` `{email, password, name?, acceptTerms: true, confirmAge: true}` | Create an account (a verification email follows). Both confirmations are required |
+| `POST /login` `{email, password, remember?}` | → session, or `{needs2fa, ticket}` → `POST /login/2fa {ticket, code}`. `remember: false` gives a 12-hour, browser-session cookie |
+| `GET /session` | → `{userId, vault, termsVersion, legalVersion, …}`. If `termsVersion ≠ legalVersion` the user must accept the current terms |
+| `POST /accept-terms` `{version, confirmAge: true}` | Accept the current terms and privacy notice (409 if `version` is stale) |
 | `POST /passkey/login/options` → `/passkey/login/verify` | Passkey sign-in |
 | `POST /password/forgot`, `/password/reset` | Reset by email |
 | `GET /session`, `GET /me`, `PATCH /me` | Current account |

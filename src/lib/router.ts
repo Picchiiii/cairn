@@ -22,7 +22,7 @@ export const ROUTES = [
 
 export type RoutePath = (typeof ROUTES)[number]['path'] | 'settings';
 /** Pages anyone can open without an account. */
-export const PUBLIC_ROUTES = ['welcome', 'login', 'signup', 'forgot', 'reset', 'verify', 'download', 'privacy', 'terms'] as const;
+export const PUBLIC_ROUTES = ['welcome', 'login', 'signup', 'forgot', 'reset', 'verify', 'download', 'privacy', 'terms', 'cookies'] as const;
 export type PublicPath = (typeof PUBLIC_ROUTES)[number];
 export const isPublic = (p: string): p is PublicPath => (PUBLIC_ROUTES as readonly string[]).includes(p);
 

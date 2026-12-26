@@ -10,6 +10,10 @@ const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v
 export const config = {
   maxAgeMs: () => num(process.env.SESSION_MAX_AGE_DAYS, 30) * 86_400_000,
   idleMs: () => num(process.env.SESSION_IDLE_HOURS, 72) * 3_600_000,
+  /** "Keep me signed in" off: the session ends after this, or when the browser closes. */
+  shortMs: () => num(process.env.SESSION_SHORT_HOURS, 12) * 3_600_000,
+  /** "Keep me signed in" on: idle limit stretches to this many days. */
+  rememberIdleMs: () => num(process.env.SESSION_REMEMBER_IDLE_DAYS, 14) * 86_400_000,
   maxFailures: () => num(process.env.LOGIN_MAX_FAILURES, 5),
   globalPerHour: () => num(process.env.LOGIN_GLOBAL_MAX_PER_HOUR, 300),
   signupsOpen: () => (process.env.SIGNUPS ?? 'open') !== 'closed',
@@ -138,24 +142,25 @@ export const limited = (c: Context, retryAfterS = 60) => {
 
 // ─── Sessions ───────────────────────────────────────────────────────────────
 
-export async function createSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string) {
+export async function createSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string, remember = true) {
   const token = randomToken('cs_');
   const now = Date.now();
-  const expires = now + config.maxAgeMs();
+  const expires = now + (remember ? config.maxAgeMs() : Math.min(config.shortMs(), config.maxAgeMs()));
   await db().execute({
-    sql: `INSERT INTO sessions (id, user_id, kind, device_name, created_at, last_seen_at, expires_at, ip, user_agent)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [sha256(token), userId, kind, deviceName.slice(0, 80), now, now, expires, clientIp(c), userAgent(c).slice(0, 300)],
+    sql: `INSERT INTO sessions (id, user_id, kind, device_name, created_at, last_seen_at, expires_at, ip, user_agent, remember)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [sha256(token), userId, kind, deviceName.slice(0, 80), now, now, expires, clientIp(c), userAgent(c).slice(0, 300), remember ? 1 : 0],
   });
   return { token, expires };
 }
 
 /** Issues the session to the client: an HttpOnly cookie on the web, a token in the body for the app. */
-export async function issueSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string) {
-  const { token, expires } = await createSession(c, userId, kind, deviceName);
-  const base = { ok: true, expiresAt: expires, idleMs: config.idleMs() };
+export async function issueSession(c: Context, userId: string, kind: 'web' | 'native', deviceName: string, remember = true) {
+  const { token, expires } = await createSession(c, userId, kind, deviceName, remember);
+  const base = { ok: true, expiresAt: expires, idleMs: remember ? config.rememberIdleMs() : config.idleMs(), remember };
   if (kind === 'web') {
-    setCookie(c, cookieName(), token, { httpOnly: true, secure: isProd(), sameSite: 'Strict', path: '/', expires: new Date(expires) });
+    // Not remembered: a browser-session cookie (no expiry), gone when the browser closes.
+    setCookie(c, cookieName(), token, { httpOnly: true, secure: isProd(), sameSite: 'Strict', path: '/', ...(remember ? { expires: new Date(expires) } : {}) });
     return base;
   }
   return { ...base, token };
@@ -164,14 +169,14 @@ export async function issueSession(c: Context, userId: string, kind: 'web' | 'na
 async function loadSession(token: string) {
   const id = sha256(token);
   const r = await db().execute({
-    sql: `SELECT s.id, s.user_id, s.last_seen_at, s.expires_at, s.revoked_at, u.disabled_at
+    sql: `SELECT s.id, s.user_id, s.last_seen_at, s.expires_at, s.revoked_at, s.remember, u.disabled_at
           FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
     args: [id],
   });
   const s = r.rows[0];
   if (!s) return null;
   const now = Date.now();
-  if (s.revoked_at || s.disabled_at || Number(s.expires_at) < now || now - Number(s.last_seen_at) > config.idleMs()) return null;
+  if (s.revoked_at || s.disabled_at || Number(s.expires_at) < now || now - Number(s.last_seen_at) > (Number(s.remember ?? 1) ? config.rememberIdleMs() : config.idleMs())) return null;
   // Touch at most every 5 minutes to keep writes low.
   if (now - Number(s.last_seen_at) > 5 * 60_000) {
     await db().execute({ sql: `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, args: [now, id] });

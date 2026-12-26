@@ -8,9 +8,11 @@ import { permissionState, requestPermission, reschedule, testNotification } from
 import { deviceId, isNative, platform } from '../lib/platform';
 import { navigate, ROUTES, useRoute } from '../lib/router';
 import { useSettings } from '../lib/settings';
-import { put, snapshot, totalRecords, touchAll, wipeLocal } from '../lib/store';
+import { put, snapshot, totalRecords, touchAll, useRecord, wipeLocal } from '../lib/store';
+import { LEGAL_VERSION } from '../../shared/legal';
+import { CONTACT_URL } from './public/Legal';
 import { resetCursor, syncNow, useSync } from '../lib/sync';
-import { ACCENTS, isDark, PALETTES, useAppearance, type Mode } from '../lib/theme';
+import { ACCENTS, isDark, MODES, PALETTES, useAppearance } from '../lib/theme';
 import { useVault } from '../lib/vault';
 import { COLLECTIONS, type CollectionName } from '../../shared/collections';
 import Security, { Row, useMe } from './settings/Security';
@@ -151,18 +153,20 @@ function Appearance() {
   return (
     <>
       <Card title="Theme" meta="this device">
-        <Row title="Mode" desc="System follows your device’s light/dark setting.">
-          <div className="segmented">
-            {(['light', 'dark', 'system'] as Mode[]).map((m) => <button key={m} aria-pressed={a.mode === m} onClick={() => set({ mode: m })}>{m[0].toUpperCase() + m.slice(1)}</button>)}
-          </div>
-        </Row>
+        <div className="mode-grid" role="radiogroup" aria-label="Light or dark">
+          {MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={a.mode === m.id} className="mode-card" onClick={() => set({ mode: m.id })}>
+              <b>{m.label}</b>{m.desc && <span className="small muted">{m.desc}</span>}
+            </button>
+          ))}
+        </div>
         <div className="theme-gallery" role="radiogroup" aria-label="Palette">
           {PALETTES.map((p) => {
-            const [bg, card, ink] = dark ? p.dark : p.light;
+            const [bg, card, ink, accent] = dark ? p.dark : p.light;
             return (
               <button key={p.id} role="radio" aria-checked={a.palette === p.id} className="theme-card" onClick={() => set({ palette: p.id })}>
                 <span className="theme-prev" style={{ background: bg }}>
-                  <span style={{ background: card, color: ink }}><i style={{ background: ink }} /><i style={{ background: ink, opacity: 0.35 }} /><i style={{ background: ink, opacity: 0.2 }} /></span>
+                  <span style={{ background: card, color: ink }}><i style={{ background: ink }} /><i style={{ background: ink, opacity: 0.35 }} /><i style={{ background: ink, opacity: 0.2 }} /><b style={{ background: accent }} /></span>
                 </span>
                 <span className="theme-name">{a.palette === p.id && <CheckIcon size={13} />} {p.name}</span>
                 <span className="small muted">{p.desc}</span>
@@ -175,7 +179,7 @@ function Appearance() {
         <div className="accent-row" role="radiogroup" aria-label="Accent colour">
           {ACCENTS.map((c) => (
             <button key={c.id} role="radio" aria-checked={a.accent === c.id} className="accent-dot" title={c.name} aria-label={c.name}
-              style={{ background: c.id === 'auto' ? 'var(--ink)' : dark ? c.dark : c.light }} onClick={() => set({ accent: c.id })}>
+              style={{ background: c.id === 'auto' ? `conic-gradient(${(dark ? PALETTES.find((p) => p.id === a.palette)?.dark : PALETTES.find((p) => p.id === a.palette)?.light)?.[3] ?? 'var(--ink)'} 0 50%, var(--ink) 50% 100%)` : dark ? c.dark : c.light }} onClick={() => set({ accent: c.id })}>
               {a.accent === c.id && <CheckIcon size={14} color={c.id === 'auto' ? 'var(--bg)' : dark ? '#000' : '#fff'} />}
             </button>
           ))}
@@ -348,6 +352,7 @@ function DataSync() {
 
 function About() {
   const [health, setHealth] = useState<any>(null);
+  const consents = useRecord('settings', 'consents');
   useEffect(() => { api('/health').then(setHealth).catch(() => {}); }, []);
   return (
     <>
@@ -359,7 +364,17 @@ function About() {
           <li>No ads, no trackers, no selling data. See <a className="link" href="#/privacy">Privacy</a> and <a className="link" href="#/terms">Terms</a>.</li>
           {!isNative && <li>Get the Android app on the <a className="link" href="#/download">download page</a>.</li>}
         </ul>
-        <p className="small muted">Keyboard: <kbd>Ctrl/⌘ K</kbd> search & quick add · <kbd>Ctrl/⌘ Shift L</kbd> lock.</p>
+        <p className="small muted">Keyboard: <kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd> search & quick add · <kbd>?</kbd> all shortcuts · <kbd>Ctrl/⌘ Shift L</kbd> lock.</p>
+      </Card>
+      <Card title="Legal & privacy">
+        <Row title="Terms of service" desc={`Version ${LEGAL_VERSION}`}><a className="btn sm" href="#/terms">Read</a></Row>
+        <Row title="Privacy notice" desc="What we collect and your rights"><a className="btn sm" href="#/privacy">Read</a></Row>
+        <Row title="Cookies & storage" desc="Essential only, no tracking"><a className="btn sm" href="#/cookies">Read</a></Row>
+        <Row title="Health data consent" desc={consents?.health ? `Given ${new Date(consents.health).toLocaleDateString()}` : 'Not given: asked when you open Health'}>
+          {consents?.health && <button className="btn sm" onClick={async () => { if (await confirmDialog('Withdraw health data consent?', { detail: 'Health, Fitness and Self-care will ask again before you use them. To also erase what you recorded, delete those entries or your account.', confirmLabel: 'Withdraw' })) put('settings', { ...consents, id: 'consents', health: null }); }}>Withdraw</button>}
+        </Row>
+        <Row title="Contact, requests and grievances" desc="Data requests, questions or complaints"><a className="btn sm" href={CONTACT_URL} target="_blank" rel="noreferrer">Contact</a></Row>
+        <Row title="Open-source licence" desc="MIT License"><a className="btn sm" href="https://github.com/Picchiiii/cairn/blob/main/LICENSE" target="_blank" rel="noreferrer">View</a></Row>
       </Card>
       {health && (
         <Card title="Server">

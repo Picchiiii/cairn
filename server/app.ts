@@ -1,3 +1,4 @@
+import { RETENTION } from '../shared/legal.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -373,7 +374,15 @@ const cron = async (c: any) => {
     }
     done++;
   }
-  await db().execute({ sql: `DELETE FROM rate_limits WHERE window_start < ?`, args: [Date.now() - 86_400_000] });
+  // Retention (see the privacy notice): security logs 180 days, ended sessions 30 days, spent tokens at once.
+  const now = Date.now();
+  await db().batch([
+    { sql: `DELETE FROM rate_limits WHERE window_start < ?`, args: [now - 86_400_000] },
+    { sql: `DELETE FROM audit_log WHERE at < ?`, args: [now - RETENTION.auditDays * 86_400_000] },
+    { sql: `DELETE FROM sessions WHERE COALESCE(revoked_at, expires_at) < ?`, args: [now - RETENTION.endedSessionDays * 86_400_000] },
+    { sql: `DELETE FROM email_tokens WHERE expires_at < ?`, args: [now - 86_400_000] },
+    { sql: `DELETE FROM challenges WHERE expires_at < ?`, args: [now - 86_400_000] },
+  ], 'write');
   return c.json({ users: users.rows.length, processed: done, ms: Date.now() - started, results });
 };
 app.get('/cron/tick', cron);

@@ -15,3 +15,4 @@ android/
 capacitor.config.ts
 dist/
 node_modules/
+tests/

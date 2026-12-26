@@ -280,6 +280,24 @@ See [API.md](API.md).
 
 ---
 
+## Search, shortcuts and small conveniences
+
+- **Search everything:** press <kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd> and type. Cairn searches tasks, reminders, events, notes, journal entries, goals, lists, people, countdowns, recipes, expenses and rules on this device (it works offline and inside the vault). Pick a result to open it.
+- **Keyboard shortcuts:** press <kbd>?</kbd> for the list. <kbd>Alt</kbd> + <kbd>1–9</kbd> jumps to a sidebar section; <kbd>Ctrl/⌘ Shift L</kbd> locks Cairn.
+- **Overdue tasks:** when unfinished tasks are left on earlier days, Today shows a bar with **Move to today** (undoable).
+- **Keep me signed in:** on the website sign-in screen. Leave it on for your own devices (30 days). Turn it off on shared computers: you're signed out when the browser closes or after 12 hours. The Android app always stays signed in.
+- **Caps Lock warning** on password fields, and Cairn reopens the section you were last using.
+
+## Themes
+
+Settings → Appearance. Choose **System**, **Time of day** (light 7:00–19:00, dark at night), **Light** or **Dark**, then a theme: Cairn (default), Midnight, Forest, Ember, Glacier, Mocha, Bloom, Paper, True black (for OLED phones), Sage, Rose, Ocean, Sand, Lilac or High contrast. Each theme has its own accent colour; pick **Accent** to override it. Appearance is saved per device.
+
+## Privacy, terms and consent
+
+- When you sign up you agree to the Terms of service and Privacy notice and confirm you are 18 or older. If they change, Cairn asks you to review and accept the new version once.
+- The first time you open Health, Fitness or Self-care, Cairn asks for consent to store health information. Withdraw it any time in Settings → About → Legal & privacy.
+- Settings → About links to all legal documents, the open-source licence, and a contact link for data requests and grievances.
+
 ## Quick-add cheatsheet (Ctrl/⌘ K)
 
 | Type | Example | Adds |

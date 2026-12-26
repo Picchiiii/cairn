@@ -24,6 +24,13 @@ import { parseQuickAdd } from '../shared/quickadd';
 import { today } from './lib/dates';
 import { put } from './lib/store';
 import { Overlay, UIHost, openCustom } from './components/ui';
+import { HEALTH_PATHS, HealthConsent, ShortcutsHelp, StorageNotice, TermsGate, setTermsPending, useHealthConsent, useTermsPending } from './components/Consent';
+
+const LEGAL_PATHS = ['privacy', 'terms', 'cookies'] as const;
+const lastPage = () => {
+  const p = localStorage.getItem('cairn.lastPage');
+  return p && (p === 'settings' || ROUTES.some((r) => r.path === p)) ? p : 'today';
+};
 
 const pages: Record<RoutePath, React.LazyExoticComponent<() => React.ReactElement>> = {
   today: lazy(() => import('./pages/Today')),
@@ -57,7 +64,8 @@ export type Phase = 'boot' | 'public' | 'devlocked' | 'ready';
 
 /** Keeps one account's data from ever mixing with another's on a shared device. */
 async function adoptAccount() {
-  const s = await api<{ userId: string; vault: boolean }>('/auth/session');
+  const s = await api<{ userId: string; vault: boolean; termsVersion?: string | null; legalVersion?: string }>('/auth/session');
+  setTermsPending(Boolean(s.legalVersion) && s.termsVersion !== s.legalVersion);
   const prev = await idb.getMeta<string>('userId');
   if ((prev && prev !== s.userId) || (!prev && s.userId !== 'owner' && totalRecords() > 0)) {
     const keep = await idb.getMeta('verifier');
@@ -75,6 +83,8 @@ export default function App({ initialPhase }: { initialPhase: Phase }) {
   const locked = useLocked();
   const vault = useVault();
   const [profile] = useSettings('profile');
+  const termsPending = useTermsPending();
+  const { path } = useRoute();
 
   useEffect(() => onUnauthorized(() => { setReason('Your session ended. Sign in again; nothing on this device was lost.'); setPhase('public'); navigate('login'); }), []);
   useEffect(() => {
@@ -108,7 +118,7 @@ export default function App({ initialPhase }: { initialPhase: Phase }) {
     setReason(undefined);
     await adoptAccount().catch(() => {});
     setPhase('ready');
-    navigate('today');
+    navigate(lastPage());
   };
   const reset = () => { setReason('Too many wrong passcodes: this device was erased. Sign in to download your data again.'); setPhase('public'); navigate('login'); };
 
@@ -116,6 +126,8 @@ export default function App({ initialPhase }: { initialPhase: Phase }) {
   if (phase === 'devlocked') return <LockScreen onReset={reset} />;
   if (phase === 'public') return <PublicRoutes reason={reason} onSignedIn={signedIn} />;
   if (locked) return <LockScreen name={profile.name} onReset={reset} />;
+  if ((LEGAL_PATHS as readonly string[]).includes(path)) return <Suspense fallback={null}><Legal kind={path as 'privacy'} /></Suspense>;
+  if (termsPending) return <TermsGate />;
   if (vault.serverEnabled && !vault.unlocked) {
     return <VaultUnlock onDone={() => syncNow()} onSignOut={async () => { await api('/auth/logout', { body: {} }).catch(() => {}); await setToken(null); location.reload(); }} />;
   }
@@ -135,7 +147,8 @@ function PublicRoutes({ reason, onSignedIn }: { reason?: string; onSignedIn: () 
       {p === 'reset' && <ResetScreen token={query.get('token') ?? ''} />}
       {p === 'verify' && <VerifyScreen token={query.get('token') ?? ''} />}
       {p === 'download' && <DownloadPage />}
-      {(p === 'privacy' || p === 'terms') && <Legal kind={p} />}
+      {(p === 'privacy' || p === 'terms' || p === 'cookies') && <Legal kind={p} />}
+      {!['login', 'signup'].includes(p) && <StorageNotice />}
       <UIHost />
     </Suspense>
   );
@@ -209,11 +222,27 @@ function Shell() {
   const visible = useVisibleRoutes();
   const Page = pages[path as RoutePath] ?? pages.today;
   const dark = isDark(appearance);
+  const healthOk = useHealthConsent();
+  const needsConsent = HEALTH_PATHS.includes(path) && !healthOk;
+
+  // Reopen where you left off.
+  useEffect(() => {
+    if (!location.hash || location.hash === '#/' || location.hash === '#') navigate(lastPage());
+  }, []);
+  useEffect(() => { if (pages[path as RoutePath]) localStorage.setItem('cairn.lastPage', path); }, [path]);
 
   useEffect(() => {
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((p) => !p); }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); lockNow(); }
+      if (typing(e.target) || e.metaKey || e.ctrlKey || document.querySelector('.overlay, [role=dialog]')) return;
+      if (e.key === '/') { e.preventDefault(); setPalette(true); }
+      if (e.key === '?') { e.preventDefault(); openCustom((close) => <ShortcutsHelp close={close} />); }
+      if (e.altKey && /^Digit[1-9]$/.test(e.code)) {
+        const r = document.querySelectorAll<HTMLAnchorElement>('.side-nav a')[Number(e.code.slice(5)) - 1];
+        if (r) { e.preventDefault(); r.click(); }
+      }
     };
     const open = () => setPalette(true);
     const share = () => { const t = takePendingShare(); if (t) openCustom((close) => <ShareSheet text={t} close={close} />); };
@@ -285,7 +314,7 @@ function Shell() {
 
       <main className="page">
         <Suspense fallback={<div className="page-loading" />}>
-          <Page />
+          {needsConsent ? <HealthConsent /> : <Page />}
         </Suspense>
       </main>
 

@@ -21,11 +21,12 @@ export function PublicNav() {
 export function PublicFooter() {
   return (
     <footer className="pub-foot">
-      <div className="row"><Logo size={22} /><b>Cairn</b><span className="faint">· a calm, private planner</span></div>
+      <div className="row"><Logo size={22} /><b>Cairn</b><span className="faint">· a calm, private planner · © {new Date().getFullYear()}</span></div>
       <nav className="row wrap">
         <a className="link" href="#/download">Download</a>
         <a className="link" href="#/privacy">Privacy</a>
         <a className="link" href="#/terms">Terms</a>
+        <a className="link" href="#/cookies">Cookies</a>
         <a className="link" href="https://github.com/Picchiiii/cairn" target="_blank" rel="noreferrer">Source</a>
       </nav>
     </footer>
@@ -106,11 +107,11 @@ export default function Landing() {
         <div>
           <span className="pub-icon"><Palette size={18} /></span>
           <h2>Make it yours.</h2>
-          <p className="muted">Seven themes in light and dark, an accent colour, text size and density. Hide the sections you don’t need.</p>
+          <p className="muted">Fifteen themes in light and dark, a time-of-day mode, an accent colour, text size and density. Hide the sections you don’t need.</p>
           <div className="row wrap" style={{ gap: 8, marginTop: 14 }}>
             {PALETTES.map((p) => (
               <button key={p.id} className="theme-dot" aria-pressed={a.palette === p.id} title={p.name} onClick={() => applyAppearance({ palette: p.id })}
-                style={{ background: `linear-gradient(135deg, ${p.light[0]} 0 50%, ${p.dark[1]} 50% 100%)` }}><span className="sr-only">{p.name}</span></button>
+                style={{ background: `linear-gradient(135deg, ${p.light[0]} 0 45%, ${p.light[3]} 45% 55%, ${p.dark[1]} 55% 100%)` }}><span className="sr-only">{p.name}</span></button>
             ))}
           </div>
         </div>
