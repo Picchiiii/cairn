@@ -75,7 +75,7 @@ app.get('/release/apk', async (c) => {
 });
 /**
  * In-app updates (Android): the latest release in the PocketFix-style format the app
- * checks on open. Also served at /app.json (vercel.json rewrite).
+ * checks on open. /app.json redirects here (vercel.json).
  */
 app.get('/release/app.json', async (c) => {
   const { release, error } = await latestRelease();

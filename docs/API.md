@@ -260,4 +260,4 @@ JSON `{ "error": "<code>", "message"?: "…" }` with status `400` (bad input), `
 |---|---|
 | `GET /api/release` | The latest GitHub release for the download page |
 | `GET /api/release/apk` | 302 to the latest APK |
-| `GET /api/release/app.json` (also `/app.json`) | `{ app, packageName, versionName, versionCode, size, sha256, url, notes[], publishedAt, page }` for the in-app updater; 404 `{ error: "no_release" }` if nothing is published |
+| `GET /api/release/app.json` (`/app.json` redirects here) | `{ app, packageName, versionName, versionCode, size, sha256, url, notes[], publishedAt, page }` for the in-app updater; 404 `{ error: "no_release" }` if nothing is published |

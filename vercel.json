@@ -13,10 +13,6 @@
       "destination": "/api"
     },
     {
-      "source": "/app.json",
-      "destination": "/api/release/app.json"
-    },
-    {
       "source": "/download",
       "destination": "/download.html"
     },
@@ -120,6 +116,13 @@
           "value": "public, max-age=86400"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/app.json",
+      "destination": "/api/release/app.json",
+      "permanent": false
     }
   ]
 }

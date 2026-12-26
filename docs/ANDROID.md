@@ -76,7 +76,7 @@ Android only installs an update if it's signed with the same key as the installe
 ## Updates
 
 1. Pushing a `v*` tag runs the release workflow. It builds and signs the APK, writes its `.sha256`, and publishes a GitHub release. The release notes are the tagged commit's message, so write that commit for users.
-2. `GET /api/release/app.json` (also `/app.json`) turns the latest release into `{ versionName, versionCode, size, url, sha256, notes, publishedAt }`. `versionCode` uses the same formula as the workflow: major×10000 + minor×100 + patch.
+2. `GET /api/release/app.json` (`/app.json` redirects there) turns the latest release into `{ versionName, versionCode, size, url, sha256, notes, publishedAt }`. `versionCode` uses the same formula as the workflow: major×10000 + minor×100 + patch.
 3. With **Automatic updates** on (Settings → About → App updates, on by default), the app checks that file a few seconds after it opens and when it comes back to the front, at most every 6 hours. If the release is newer than the installed version, it shows **Cairn X is out** with the notes and **Download** / **Later**. **Later** hides that version for 3 days.
 4. **Download** fetches the APK, verifies it, and opens Android's installer. Android never installs a downloaded APK silently, so you tap **Install**. The app's data is kept, because every release is signed with the same key.
 5. **Check for updates** in the same card checks right away, and says "You have the latest version" when you're up to date.
