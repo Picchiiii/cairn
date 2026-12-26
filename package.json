@@ -1,7 +1,7 @@
 {
   "name": "cairn",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.4.1",
   "type": "module",
   "description": "Cairn: a calm, local-first planner for everyone. Web + Android, synced through Turso.",
   "scripts": {
