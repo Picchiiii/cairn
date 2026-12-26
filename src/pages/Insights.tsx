@@ -54,7 +54,7 @@ export default function Insights() {
       <section className="card" style={{ marginBottom: 14 }}>
         <div className="tiles">
           <div className="tile"><div className="k">Average day</div><div className="v">{avg}%</div></div>
-          <div className="tile"><div className="k">Best day</div><div className="v">{best ? `${best.pct}% · ${shortDate(best.d)}` : '–'}</div></div>
+          <div className="tile"><div className="k">Best day</div><div className="v">{best ? `${best.pct}% · ${shortDate(best.d)}` : '-'}</div></div>
           <div className="tile"><div className="k">Days logged</div><div className="v">{tracked.length}/{days.length}</div></div>
           <div className="tile"><div className="k">Workouts</div><div className="v">{workouts.length}</div></div>
           <div className="tile"><div className="k">Spent (expenses)</div><div className="v">{money(spent)}</div></div>
@@ -68,7 +68,7 @@ export default function Insights() {
               <thead><tr><th>Date</th><th>Done</th><th>Completion</th><th>Mood</th><th>Energy</th><th>Water</th></tr></thead>
               <tbody>
                 {[...daily].reverse().map((x) => (
-                  <tr key={x.d}><td>{shortDate(x.d)}</td><td className="num">{x.done}/{x.total}</td><td className="num">{x.pct ?? '–'}%</td><td>{x.mood != null ? MOODS[x.mood] : '–'}</td><td className="num">{x.energy ?? '–'}</td><td className="num">{x.water ?? '–'}</td></tr>
+                  <tr key={x.d}><td>{shortDate(x.d)}</td><td className="num">{x.done}/{x.total}</td><td className="num">{x.pct ?? '-'}%</td><td>{x.mood != null ? MOODS[x.mood] : '-'}</td><td className="num">{x.energy ?? '-'}</td><td className="num">{x.water ?? '-'}</td></tr>
                 ))}
               </tbody>
             </table>

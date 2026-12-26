@@ -305,7 +305,7 @@ function Recipes() {
     <Card title="Recipes" meta="connect other apps">
       {list.map((r) => (
         <div key={r.id} className="recipe-line">
-          <button className="row between" style={{ width: '100%', padding: '10px 0' }} aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}><b>{r.name}</b><span className="muted">{open === r.id ? '–' : '+'}</span></button>
+          <button className="row between" style={{ width: '100%', padding: '10px 0' }} aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}><b>{r.name}</b><span className="muted">{open === r.id ? '-' : '+'}</span></button>
           {open === r.id && <pre className="code" style={{ whiteSpace: 'pre-wrap' }}>{r.body}</pre>}
         </div>
       ))}

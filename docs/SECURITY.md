@@ -22,7 +22,7 @@ Cairn holds personal data: routines, health, a journal, money. It is private by 
 - **No account enumeration.** Sign-up with an existing email and "forgot password" give the same response for any address. The real owner gets an email explaining what happened.
 - **Email verification** is required before the first sign-in (`REQUIRE_EMAIL_VERIFICATION`). Links are single-use, expire, and only their hash is stored.
 - **Lockouts**
-  - **Per IP and per account:** after 5 failures, sign-in is paused for 5 minutes. The pause doubles with each further failure, up to 24 h. Every failure also costs 0.4–0.8 s.
+  - **Per IP and per account:** after 5 failures, sign-in is paused for 5 minutes. The pause doubles with each further failure, up to 24 h. Every failure also costs 0.4-0.8 s.
   - **Globally:** more than `LOGIN_GLOBAL_MAX_PER_HOUR` failures across the service pauses sign-in for everyone.
   - **Sign-up:** limited per IP per hour.
 - **Two-step verification** (TOTP, RFC 6238)

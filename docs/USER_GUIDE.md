@@ -50,7 +50,7 @@ Your day on one page. Use the **week strip** (arrows to change week, **Today** t
 
 **Trackers.** Daily check-offs like supplements or reading. Cairn counts streaks for you (“Day 12”). Below them:
 - **Water:** tap a glass to set how many you've had (goal in Settings → Profile).
-- **Mood:** Heavy · Low · Okay · Good · Bright. **Energy:** 1–5. Tap again to clear.
+- **Mood:** Heavy · Low · Okay · Good · Bright. **Energy:** 1-5. Tap again to clear.
 
 **Skin & hair.** Today's routine steps to tick off. *Edit* opens Self-care.
 
@@ -102,7 +102,7 @@ Your day on one page. Use the **week strip** (arrows to change week, **Today** t
 - The progress bar fills as milestones are done. Finished goals move to *Achieved*.
 
 **Weekly review.** A short check-in for each week:
-- what went well, what was hard, what's next, and a 1–5 rating;
+- what went well, what was hard, what's next, and a 1-5 rating;
 - next to tiles with that week's numbers: tasks done, focus time, workouts, habits, average mood, spending.
 
 Use the arrows to look back at past weeks.
@@ -283,14 +283,14 @@ See [API.md](API.md).
 ## Search, shortcuts and small conveniences
 
 - **Search everything:** press <kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd> and type. Cairn searches tasks, reminders, events, notes, journal entries, goals, lists, people, countdowns, recipes, expenses and rules on this device (it works offline and inside the vault). Pick a result to open it.
-- **Keyboard shortcuts:** press <kbd>?</kbd> for the list. <kbd>Alt</kbd> + <kbd>1–9</kbd> jumps to a sidebar section; <kbd>Ctrl/⌘ Shift L</kbd> locks Cairn.
+- **Keyboard shortcuts:** press <kbd>?</kbd> for the list. <kbd>Alt</kbd> + <kbd>1-9</kbd> jumps to a sidebar section; <kbd>Ctrl/⌘ Shift L</kbd> locks Cairn.
 - **Overdue tasks:** when unfinished tasks are left on earlier days, Today shows a bar with **Move to today** (undoable).
 - **Keep me signed in:** on the website sign-in screen. Leave it on for your own devices (30 days). Turn it off on shared computers: you're signed out when the browser closes or after 12 hours. The Android app always stays signed in.
 - **Caps Lock warning** on password fields, and Cairn reopens the section you were last using.
 
 ## Themes
 
-Settings → Appearance. Choose **System**, **Time of day** (light 7:00–19:00, dark at night), **Light** or **Dark**, then a theme: Cairn (default), Midnight, Forest, Ember, Glacier, Mocha, Bloom, Paper, True black (for OLED phones), Sage, Rose, Ocean, Sand, Lilac or High contrast. Each theme has its own accent colour; pick **Accent** to override it. Appearance is saved per device.
+Settings → Appearance. Choose **System**, **Time of day** (light 7:00-19:00, dark at night), **Light** or **Dark**, then a theme: Cairn (default), Midnight, Forest, Ember, Glacier, Mocha, Bloom, Paper, True black (for OLED phones), Sage, Rose, Ocean, Sand, Lilac or High contrast. Each theme has its own accent colour; pick **Accent** to override it. Appearance is saved per device.
 
 ## Privacy, terms and consent
 

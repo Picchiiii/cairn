@@ -13,7 +13,7 @@ Appearance is set per device (`src/lib/theme.ts`, stored in `localStorage` as `c
 | `data-theme` | `light` / `dark` (resolved from mode, with *system* following the OS) | Base ink and surfaces |
 | `data-palette` | `paper` (default), `sage`, `rose`, `ocean`, `sand`, `lilac`, `contrast` | Re-tints canvas, surfaces, borders, inks and the default accent. Each has a light and a dark block |
 | `--accent` / `--on-accent` | 8 swatches, each with a light and a dark value chosen for ≥ 4.5:1 contrast with its text | Buttons, active pills, links, focus |
-| `--ui-scale` | 0.85–1.3 | Text size (`zoom` on `body`) |
+| `--ui-scale` | 0.85-1.3 | Text size (`zoom` on `body`) |
 | `data-density` | `comfortable` / `compact` | `--pad` and `--gap` used by cards, grids and stacks |
 | `data-motion` | `full` / `reduced` | Turns off animations (the OS reduce-motion setting is always respected too) |
 
@@ -61,7 +61,7 @@ Categorical slots in fixed order (never cycled; slot 9+ folds into neutral “Ot
 | 7 | `#6a4ce2` | `#9887ef` |
 | 8 | `#ec4647` | `#eb6263` |
 
-Money categories pick a slot; the colour follows the category everywhere (stacked bar, legend, where-it-went bars, expense dots). Values and labels stay in text inks; colour marks identity only. Light-mode slots 2–5 sit under 3:1 contrast, so every chart that uses them shows visible labels or a legend.
+Money categories pick a slot; the colour follows the category everywhere (stacked bar, legend, where-it-went bars, expense dots). Values and labels stay in text inks; colour marks identity only. Light-mode slots 2-5 sit under 3:1 contrast, so every chart that uses them shows visible labels or a legend.
 
 ## Typography
 
@@ -74,8 +74,8 @@ Geist Variable (UI), Geist Mono (codes, tokens). Self-hosted.
 | Page title | 28/32 | 500 | −0.04em |
 | Card title | 15/20 | 600 | −0.01em |
 | Body | 14/20 | 400 | 0 |
-| Meta / notes | 12–12.5 | 400 | 0 |
-| Labels & buttons | 12.5–13.5 | 500 | 0 |
+| Meta / notes | 12-12.5 | 400 | 0 |
+| Labels & buttons | 12.5-13.5 | 500 | 0 |
 
 Numbers use tabular figures.
 
@@ -84,7 +84,7 @@ Numbers use tabular figures.
 - Radius: cards 20, wells 12, small 8, **pills fully round** (buttons, chips, segmented, inputs, nav).
 - Spacing: 14px grid gaps, 18px card padding, generous hero (28/32).
 - Depth: 1px hairline + a 1px/2% shadow. Overlays (dialogs, menus, toasts) are the only elevated layer.
-- Motion: 150–250 ms ease-out rises; respects `prefers-reduced-motion`.
+- Motion: 150-250 ms ease-out rises; respects `prefers-reduced-motion`.
 
 ## Components
 
@@ -104,3 +104,10 @@ Numbers use tabular figures.
 ## Accessibility
 
 Semantic buttons with labels for every icon; `role=checkbox/switch/dialog/menu` where custom; visible focus ring; keyboard: ⌘K palette, Esc closes, arrows in the palette; colour never the only signal; table view for charts in Insights; respects dark mode and reduced motion.
+
+## Link previews and public URLs
+
+- On the website, the pages people share have clean URLs: `/download`, `/privacy`, `/terms`, `/cookies`, `/signup`, `/login`. Everything else uses hash routes (`/#/today`). The router keeps the address bar canonical, so copying it always gives the clean link. The Android app always uses hash routes.
+- Each shareable page has its own title, description and 1200x630 PNG preview (Open Graph + Twitter card), so WhatsApp, LinkedIn, X and others show the right card. The text lives in `scripts/share-meta.json`. `npm run build` writes `dist/<page>.html` from it (`scripts/share-pages.mjs`), and `vercel.json` rewrites each clean URL to its file.
+- After changing `share-meta.json`, regenerate the images with `python scripts/og_images.py` (Playwright) and commit `public/og/*.png`. `npm test` checks that every page has a title, a description and a correctly sized PNG.
+- Writing style: use "-" instead of em or en dashes everywhere (UI copy, docs, legal pages, release notes). `npm test` fails on long dashes.

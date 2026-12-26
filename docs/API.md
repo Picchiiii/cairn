@@ -113,13 +113,13 @@ Main fields by collection:
 | `schedule` | `time, title, note, days[0-6], date (one-off), skipDates[]` |
 | `habits` / `trackers` | `name, target / note, archived` |
 | `checks` | id `kind:refId:YYYY-MM-DD` (or `bill:id:YYYY-MM`); `done` |
-| `dayLogs` | id `YYYY-MM-DD`; `mood (0–4), energy (1–5), stress, water, caffeine, symptoms[], weight, steps, flow, note, label` |
+| `dayLogs` | id `YYYY-MM-DD`; `mood (0-4), energy (1-5), stress, water, caffeine, symptoms[], weight, steps, flow, note, label` |
 | `workouts` | `typeId, date, time, duration, status (planned/done/skipped), notes` |
 | `pages` | `title, html, drawing, pinned` |
 | `focus` | `date, minutes, taskId, startedAt` |
 | `goals` | `title, why, due, milestones[{id,text,done}], done` |
 | `reviews` | id = week start; `wins, hard, next, rating` |
-| `sleep` | id = wake date; `bed, wake, hours, quality (1–5)` |
+| `sleep` | id = wake date; `bed, wake, hours, quality (1-5)` |
 | `cycles` | `start, end, notes` |
 | `journal` | id `YYYY-MM-DD`; `text, prompt, gratitude[3], photos[] (data URLs), words` |
 | `recipes` | `title, minutes, servings, tags, ingredients (one per line), steps, url` |

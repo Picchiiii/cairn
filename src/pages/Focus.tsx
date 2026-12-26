@@ -280,14 +280,14 @@ function Review() {
           </div>
         </div>
       </Card>
-      <Card title="The week in numbers" meta={`${shortDate(days[0])} – ${shortDate(days[6])}`}>
+      <Card title="The week in numbers" meta={`${shortDate(days[0])} - ${shortDate(days[6])}`}>
         <div className="tiles">
           <div className="tile"><div className="k">Tasks done</div><div className="v">{stats.tasksDone}</div></div>
           <div className="tile"><div className="k">Focus</div><div className="v">{minutesLabel(stats.focusMin)}</div></div>
-          <div className="tile"><div className="k">Habits</div><div className="v">{stats.habitPct == null ? '–' : `${stats.habitPct}%`}</div></div>
+          <div className="tile"><div className="k">Habits</div><div className="v">{stats.habitPct == null ? '-' : `${stats.habitPct}%`}</div></div>
           <div className="tile"><div className="k">Workouts</div><div className="v">{stats.workouts}</div></div>
           <div className="tile"><div className="k">Spent</div><div className="v">{money(stats.spent)}</div></div>
-          <div className="tile"><div className="k">Mood</div><div className="v">{stats.mood ? `${stats.mood} / 5` : '–'}</div></div>
+          <div className="tile"><div className="k">Mood</div><div className="v">{stats.mood ? `${stats.mood} / 5` : '-'}</div></div>
           <div className="tile"><div className="k">Journal days</div><div className="v">{stats.journaled} / 7</div></div>
         </div>
         <p className="small muted" style={{ marginTop: 14 }}>Reviews are saved per week. Looking back every Sunday is the easiest way to steer.</p>

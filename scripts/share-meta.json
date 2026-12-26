@@ -1,0 +1,68 @@
+{
+  "site": "https://cairn-tracker.vercel.app",
+  "pages": [
+    {
+      "path": "",
+      "image": "home",
+      "kicker": "Free planner for web and Android",
+      "title": "Cairn - a calm, private planner",
+      "heading": "A calm place for your days.",
+      "description": "Routine, tasks, health, journal, food and money in one place. Works offline, syncs between web and Android, optional end-to-end encryption. Free, no ads, no tracking.",
+      "blurb": "Routine, tasks, health, journal and money. Works offline, syncs, stays private."
+    },
+    {
+      "path": "download",
+      "image": "download",
+      "kicker": "Android app",
+      "title": "Get Cairn for Android",
+      "heading": "Cairn for Android",
+      "description": "Download the signed Cairn app for Android: home-screen widget, share to Cairn, offline-first, synced with the web. Free, no ads.",
+      "blurb": "Home-screen widget, share to Cairn, works offline, synced with the web."
+    },
+    {
+      "path": "signup",
+      "image": "signup",
+      "kicker": "Free account",
+      "title": "Create your Cairn account",
+      "heading": "Start with one small stone.",
+      "description": "Create a free Cairn account in a minute. Private by default, works offline, syncs everywhere.",
+      "blurb": "Free and private. Works offline, syncs everywhere. Takes a minute."
+    },
+    {
+      "path": "login",
+      "image": "login",
+      "kicker": "Welcome back",
+      "title": "Sign in to Cairn",
+      "heading": "Welcome back.",
+      "description": "Sign in to Cairn with your password or a passkey. Your routine, tasks and notes, right where you left them.",
+      "blurb": "Your routine, tasks and notes, right where you left them."
+    },
+    {
+      "path": "privacy",
+      "image": "privacy",
+      "kicker": "Privacy notice",
+      "title": "Privacy notice - Cairn",
+      "heading": "Your data stays yours.",
+      "description": "What Cairn collects, why, who processes it, how long it is kept, and your rights. No ads, no tracking, no selling data.",
+      "blurb": "What we collect, why, and your rights. No ads, no tracking."
+    },
+    {
+      "path": "terms",
+      "image": "terms",
+      "kicker": "Terms of service",
+      "title": "Terms of service - Cairn",
+      "heading": "The rules, in plain language.",
+      "description": "The terms for using Cairn: your account, your content, acceptable use, health and money disclaimers, and your rights.",
+      "blurb": "Your account, your content, fair use and disclaimers."
+    },
+    {
+      "path": "cookies",
+      "image": "cookies",
+      "kicker": "Cookies & storage",
+      "title": "Cookies & storage - Cairn",
+      "heading": "One cookie. No tracking.",
+      "description": "Everything Cairn keeps in your browser or app: one essential sign-in cookie and on-device data for offline use. No analytics or ads.",
+      "blurb": "One essential sign-in cookie and on-device data. No analytics."
+    }
+  ]
+}

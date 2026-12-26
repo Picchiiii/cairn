@@ -26,7 +26,7 @@ export function seedExample() {
   const weekdays = [1, 2, 3, 4, 5];
   const schedule: Array<[string, string, string?, number[]?]> = [
     ['06:00', 'Wake, lamp on, wash face, brush teeth'],
-    ['06:10', 'Pranayama (5 min) + yoga (25–30 min)', 'By the lamp'],
+    ['06:10', 'Pranayama (5 min) + yoga (25-30 min)', 'By the lamp'],
     ['06:45', 'Skincare & get ready'],
     ['07:30', 'Leave for work', 'Lunch: overnight oats + protein', weekdays],
     ['17:30', 'Home, change, start cooking', 'Cook fresh', weekdays],
@@ -74,12 +74,12 @@ export function seedSelfcareSteps() {
     ['morning', 'Moisturiser', 'Light gel'],
     ['morning', 'Sunscreen SPF 50', 'Two-finger rule'],
     ['night', 'Gentle cleanser', 'Double cleanse if SPF'],
-    ['night', 'Retinol', '2–3 drops, dry skin', [5], 'Retinol'],
+    ['night', 'Retinol', '2-3 drops, dry skin', [5], 'Retinol'],
     ['night', 'Exfoliating toner', 'AHA/BHA', [1], 'Exfoliate'],
     ['night', 'Eye cream', ''],
     ['night', 'Night cream', ''],
     ['hair', 'Scalp serum', 'On dry scalp, thinning areas'],
-    ['hair', 'Scalp massage', '4–5 min, gentle'],
+    ['hair', 'Scalp massage', '4-5 min, gentle'],
     ['hair', 'Silk bonnet', ''],
     ['hair', 'Wash & condition', '', [2, 6], 'Wash day'],
   ];

@@ -82,7 +82,7 @@ Open the site and create an account. Without `RESEND_API_KEY`, development shows
 ### Tests
 
 ```bash
-npm test          # type-check + API end-to-end tests (own server, throwaway database)
+npm test          # type-check + content checks (link previews, no long dashes) + API end-to-end tests
 npm run test:ui   # browser smoke test with Playwright (pip install playwright && playwright install chromium)
 ```
 

@@ -104,7 +104,7 @@ function Sleep({ date }: { date: string }) {
       <Card title="Last 14 nights" meta={logged.length ? `avg ${minutesLabel(Math.round(avg * 60))}` : undefined} action={<button className="btn sm" onClick={() => editSleep(date, last)}><Moon size={14} /> {last ? 'Edit last night' : 'Log last night'}</button>}>
         <BarChart data={days.map((d, i) => ({ label: dayName(d, 'short').slice(0, 2), value: Math.round(hours[i] * 10) / 10, detail: shortDate(d) }))} label="Hours slept" format={(v) => `${v}h`} color="var(--series-7)" />
         <div className="tiles" style={{ marginTop: 14 }}>
-          <div className="tile"><div className="k">Average</div><div className="v">{logged.length ? `${avg.toFixed(1)}h` : '–'}</div></div>
+          <div className="tile"><div className="k">Average</div><div className="v">{logged.length ? `${avg.toFixed(1)}h` : '-'}</div></div>
           <div className="tile"><div className="k">Target</div><div className="v">{h.sleepTarget}h</div></div>
           <div className="tile"><div className="k">Sleep debt (14d)</div><div className="v">{debt ? `${debt.toFixed(1)}h` : '0h'}</div></div>
           <div className="tile"><div className="k">Nights logged</div><div className="v">{logged.length} / 14</div></div>
@@ -175,7 +175,7 @@ function Cycle({ date }: { date: string }) {
         </div>
         <div className="legend-row"><span><i style={{ background: 'var(--series-8)' }} />Period</span><span><i style={{ background: 'color-mix(in srgb, var(--series-8) 35%, transparent)' }} />Predicted</span><span><i style={{ background: 'var(--series-3)' }} />Fertile window (estimate)</span></div>
         <div className="tiles" style={{ marginTop: 14 }}>
-          <div className="tile"><div className="k">Next period</div><div className="v">{next ? `${shortDate(next)} · in ${Math.max(0, diffDays(date, next))}d` : '–'}</div></div>
+          <div className="tile"><div className="k">Next period</div><div className="v">{next ? `${shortDate(next)} · in ${Math.max(0, diffDays(date, next))}d` : '-'}</div></div>
           <div className="tile"><div className="k">Average cycle</div><div className="v">{avgLen} days</div></div>
           <div className="tile"><div className="k">Cycles logged</div><div className="v">{cycles.length}</div></div>
         </div>
@@ -223,8 +223,8 @@ function Trends({ date }: { date: string }) {
   const has = (pts: { y: number | null }[], n = 1) => pts.filter((p) => p.y != null).length >= n;
   return (
     <div className="grid grid-2">
-      <Card title="Mood" meta="30 days, 1–5">{has(mood) ? <LineChart points={mood} max={5} label="Mood over 30 days" color="var(--series-1)" /> : <Empty>Log mood on the check-in to see a trend.</Empty>}</Card>
-      <Card title="Energy" meta="30 days, 1–5">{has(energy) ? <LineChart points={energy} max={5} label="Energy over 30 days" color="var(--series-2)" /> : <Empty>Log energy to see a trend.</Empty>}</Card>
+      <Card title="Mood" meta="30 days, 1-5">{has(mood) ? <LineChart points={mood} max={5} label="Mood over 30 days" color="var(--series-1)" /> : <Empty>Log mood on the check-in to see a trend.</Empty>}</Card>
+      <Card title="Energy" meta="30 days, 1-5">{has(energy) ? <LineChart points={energy} max={5} label="Energy over 30 days" color="var(--series-2)" /> : <Empty>Log energy to see a trend.</Empty>}</Card>
       <Card title="Sleep" meta="hours">{has(sleep) ? <LineChart points={sleep} label="Hours slept" format={(v) => `${v}h`} color="var(--series-7)" /> : <Empty>Log a few nights to see a trend.</Empty>}</Card>
       <Card title="Water" meta="glasses per day"><BarChart data={water} label="Water per day" color="var(--series-3)" height={150} /></Card>
       <Card title="Weight" meta="optional">{has(weight, 2) ? <LineChart points={weight} label="Weight" format={(v) => `${v} kg`} color="var(--series-4)" /> : <Empty>Add weight on a few check-ins to see a line.</Empty>}</Card>

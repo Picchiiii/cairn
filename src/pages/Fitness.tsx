@@ -18,7 +18,7 @@ async function editWorkout(w: Partial<Rec>) {
       { name: 'time', label: 'Time', type: 'time' },
       { name: 'duration', label: 'Length (minutes)', type: 'number', min: 0 },
       { name: 'status', label: 'Status', type: 'chips', options: [{ value: 'planned', label: 'Planned' }, { value: 'done', label: 'Done' }, { value: 'skipped', label: 'Skipped' }] },
-      { name: 'effort', label: 'Effort (1–10)', type: 'number', min: 0, hint: 'optional' },
+      { name: 'effort', label: 'Effort (1-10)', type: 'number', min: 0, hint: 'optional' },
       { name: 'notes', label: 'Notes', type: 'text', hint: 'sets, distance, how it felt' },
     ],
     initial: { status: 'planned', typeId: types[0]?.id, duration: types[0]?.defaultMinutes, ...w },
@@ -106,10 +106,10 @@ export default function Fitness() {
         </div>
         <div>
           <div className="tiles">
-            <div className="tile"><div className="k">Total time</div><div className="v">{minutes ? minutesLabel(minutes) : '–'}</div></div>
+            <div className="tile"><div className="k">Total time</div><div className="v">{minutes ? minutesLabel(minutes) : '-'}</div></div>
             <div className="tile"><div className="k">Week streak</div><div className="v">{streakWeeks} {streakWeeks === 1 ? 'week' : 'weeks'}</div></div>
             <div className="tile"><div className="k">Active days</div><div className="v">{activeDays}/7</div></div>
-            <div className="tile"><div className="k">Top activity</div><div className="v">{top ? typeName(top[0]) : '–'}</div></div>
+            <div className="tile"><div className="k">Top activity</div><div className="v">{top ? typeName(top[0]) : '-'}</div></div>
           </div>
           <div className="bar" style={{ marginTop: 14 }}><i style={{ width: `${Math.min(100, (done.length / goal) * 100)}%`, background: 'var(--done)' }} /></div>
         </div>
@@ -127,8 +127,8 @@ export default function Fitness() {
                     <tr key={w.id} style={{ opacity: w.status === 'skipped' ? 0.5 : 1 }}>
                       <td>{i === 0 && <span className={d === t0 ? 'badge' : ''} style={{ fontWeight: 600 }}>{dayName(d, 'short')} {parse(d).getDate()}</span>}</td>
                       <td><button className="link" style={{ color: 'var(--ink)', fontSize: 13 }} onClick={() => editWorkout(w)}>{typeName(w.typeId)}</button><div className="small muted">{w.status === 'done' ? 'Done' : w.status === 'skipped' ? 'Skipped' : 'Planned'}</div></td>
-                      <td className="num">{fmtTime(w.time, p.h24) || '—'}</td>
-                      <td className="num">{w.duration ? `${w.duration} min` : '—'}</td>
+                      <td className="num">{fmtTime(w.time, p.h24) || '-'}</td>
+                      <td className="num">{w.duration ? `${w.duration} min` : '-'}</td>
                       <td className="small muted" style={{ maxWidth: 180 }}>{w.notes}</td>
                       <td><Check checked={w.status === 'done'} label={`Mark ${typeName(w.typeId)} done`} onChange={(v) => put('workouts', { id: w.id, status: v ? 'done' : 'planned' })} /></td>
                     </tr>

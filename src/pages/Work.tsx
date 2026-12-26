@@ -12,7 +12,7 @@ const sortTasks = (a: Rec, b: Rec) =>
 const prioColor = (p?: string) => PRIORITIES.find((x) => x.key === p)?.color ?? 'var(--ink-4)';
 
 const REPEATS = [
-  { value: '', label: 'Doesn’t repeat' }, { value: 'daily', label: 'Every day' }, { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+  { value: '', label: 'Doesn’t repeat' }, { value: 'daily', label: 'Every day' }, { value: 'weekdays', label: 'Every weekday (Mon-Fri)' },
   { value: 'weekly', label: 'Every week' }, { value: 'biweekly', label: 'Every 2 weeks' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' },
 ];
 export const repeatLabel = (r?: string) => REPEATS.find((x) => x.value === r && r)?.label;

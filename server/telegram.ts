@@ -47,17 +47,17 @@ export async function unlink(userId: string) {
 
 const HELP = [
   'Send one line to add it to Cairn:',
-  't call mum 17:30 — task (add "tomorrow" or "fri" for another day)',
-  'r water plants 18:00 — reminder',
-  'e 250 lunch — expense',
-  'g oat milk — grocery',
-  'n idea… — note',
-  'j felt calm today — journal',
-  'w 2 — water glasses',
-  'b Dune — reading/watch list',
-  'ev dentist fri 15:00 — event',
+  't call mum 17:30 - task (add "tomorrow" or "fri" for another day)',
+  'r water plants 18:00 - reminder',
+  'e 250 lunch - expense',
+  'g oat milk - grocery',
+  'n idea… - note',
+  'j felt calm today - journal',
+  'w 2 - water glasses',
+  'b Dune - reading/watch list',
+  'ev dentist fri 15:00 - event',
   '',
-  '/today — your day · /unlink — disconnect this chat',
+  '/today - your day · /unlink - disconnect this chat',
   'Plain text without a prefix becomes a task.',
 ].join('\n');
 

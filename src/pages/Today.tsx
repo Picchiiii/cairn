@@ -126,7 +126,7 @@ function FocusRow({ date }: { date: string }) {
         const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
         return (
           <section className="card" key={c.key} style={{ padding: 16 }}>
-            <div className="row between"><b>{c.title}</b><span className="num" style={{ fontWeight: 600 }}>{c.total ? `${pct}%` : '–'}</span></div>
+            <div className="row between"><b>{c.title}</b><span className="num" style={{ fontWeight: 600 }}>{c.total ? `${pct}%` : '-'}</span></div>
             <div className="bar" style={{ margin: '10px 0' }}><i style={{ width: `${pct}%` }} /></div>
             <div className="small muted" style={{ minHeight: 48 }}>
               {c.items.length ? c.items.map((x, i) => <div key={i} className="ellipsis">• {x}</div>) : c.empty}

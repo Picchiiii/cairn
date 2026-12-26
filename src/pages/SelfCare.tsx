@@ -45,7 +45,7 @@ async function editStep(s: Partial<Rec>) {
     title: s.id ? 'Edit step' : 'Add step',
     fields: [
       { name: 'title', label: 'Step or product', type: 'text', required: true },
-      { name: 'note', label: 'How', type: 'text', hint: 'e.g. “2–3 drops, dry skin”' },
+      { name: 'note', label: 'How', type: 'text', hint: 'e.g. “2-3 drops, dry skin”' },
       { name: 'tag', label: 'Tag', type: 'text', hint: 'optional, e.g. Retinol' },
       { name: 'section', label: 'Part of routine', type: 'chips', options: SECTIONS.map((x) => ({ value: x.key, label: x.label })) },
       { name: 'days', label: 'On these days', type: 'days' },
@@ -103,7 +103,7 @@ function Routine() {
         {orderedWeekdays(p.weekStart).map((d) => (
           <button key={d} className="day-pill" aria-pressed={d === wd} onClick={() => setWd(d)}>
             <b>{WEEKDAY_SHORT[d]}</b>
-            <small>{get('selfcareDays', String(d))?.name || '—'}</small>
+            <small>{get('selfcareDays', String(d))?.name || '-'}</small>
           </button>
         ))}
       </div>
@@ -164,7 +164,7 @@ async function editProduct(p?: Rec) {
       { name: 'paoMonths', label: 'Use within (months after opening)', type: 'number', min: 0, hint: 'the jar symbol, e.g. 12M' },
       { name: 'expiresAt', label: 'Or a fixed expiry date', type: 'date' },
       { name: 'price', label: 'Price', type: 'number', min: 0 },
-      { name: 'rating', label: 'Rating (1–5)', type: 'number', min: 0 },
+      { name: 'rating', label: 'Rating (1-5)', type: 'number', min: 0 },
       { name: 'notes', label: 'Notes', type: 'textarea' },
     ],
     initial: p ?? { category: 'Serum', status: 'in-use' },
@@ -208,9 +208,9 @@ function Products() {
                   <tr key={p.id}>
                     <td><b style={{ fontWeight: 500 }}>{p.name}</b><div className="small muted">{p.brand}{p.rating ? ` · ${'★'.repeat(Math.min(5, p.rating))}` : ''}</div></td>
                     <td>{p.category}</td>
-                    <td className="num">{p.openedAt ? shortDate(p.openedAt) : '—'}</td>
-                    <td>{ex ? <span className={`badge ${left! < 0 ? 'danger' : left! <= 30 ? 'warn' : ''}`}>{shortDate(ex)}</span> : '—'}</td>
-                    <td className="num">{p.price ? money(p.price) : '—'}</td>
+                    <td className="num">{p.openedAt ? shortDate(p.openedAt) : '-'}</td>
+                    <td>{ex ? <span className={`badge ${left! < 0 ? 'danger' : left! <= 30 ? 'warn' : ''}`}>{shortDate(ex)}</span> : '-'}</td>
+                    <td className="num">{p.price ? money(p.price) : '-'}</td>
                     <td style={{ textAlign: 'right' }}>
                       <MoreButton items={[
                         { label: 'Edit', onClick: () => editProduct(p) },

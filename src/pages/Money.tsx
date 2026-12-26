@@ -107,7 +107,7 @@ export default function Money() {
 
   // Spending by week (expenses only) for month view; by day for week view.
   const buckets = mode === 'month'
-    ? Array.from({ length: 5 }, (_, i) => ({ s: addDays(from, i * 7), e: addDays(from, i * 7 + 6) })).filter((b) => b.s <= to).map((b, i) => ({ label: `Wk ${i + 1}`, detail: `${shortDate(b.s)} – ${shortDate(b.e > to ? to : b.e)}`, value: all('expenses').filter((e) => e.date >= b.s && e.date <= b.e && e.date <= to).reduce((a, e) => a + Number(e.amount || 0), 0) }))
+    ? Array.from({ length: 5 }, (_, i) => ({ s: addDays(from, i * 7), e: addDays(from, i * 7 + 6) })).filter((b) => b.s <= to).map((b, i) => ({ label: `Wk ${i + 1}`, detail: `${shortDate(b.s)} - ${shortDate(b.e > to ? to : b.e)}`, value: all('expenses').filter((e) => e.date >= b.s && e.date <= b.e && e.date <= to).reduce((a, e) => a + Number(e.amount || 0), 0) }))
     : Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((d) => ({ label: shortDate(d).split(' ').reverse()[0], detail: shortDate(d), value: all('expenses').filter((e) => e.date === d).reduce((a, e) => a + Number(e.amount || 0), 0) }));
 
   const exportCsv = () => {

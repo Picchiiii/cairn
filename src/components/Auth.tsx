@@ -38,7 +38,7 @@ export function PasswordInput({ value, onChange, autoFocus, placeholder = 'Passw
   );
 }
 
-/** 0–4 strength estimate with a short hint; no network, no dictionary download. */
+/** 0-4 strength estimate with a short hint; no network, no dictionary download. */
 export function strength(pw: string): { score: number; label: string } {
   if (!pw) return { score: 0, label: '' };
   let pool = 0;

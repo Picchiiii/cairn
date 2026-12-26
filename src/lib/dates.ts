@@ -55,7 +55,7 @@ export const orderedWeekdays = (weekStart = 1) => Array.from({ length: 7 }, (_, 
 
 export function weekLabel(s: string, weekStart = 1) {
   const a = startOfWeek(s, weekStart);
-  return `${shortDate(a)} – ${shortDate(addDays(a, 6))}`;
+  return `${shortDate(a)} - ${shortDate(addDays(a, 6))}`;
 }
 
 /** '06:30' → '6:30 am' (or keep 24h). */

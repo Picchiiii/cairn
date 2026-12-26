@@ -39,6 +39,13 @@ with sync_playwright() as p:
         shot(page, f'legal-{kind}')
         ok(page.locator('.legal h1').inner_text() == title and page.locator('.legal section').count() >= 4, f'{kind} page renders')
     ok(page.locator('.pub-foot a[href="#/cookies"]').count() == 1, 'footer links to cookie notice')
+    ok(page.url == BASE + '/cookies', 'shareable pages get clean URLs (/cookies)')
+    page.goto(BASE + '/terms'); page.wait_for_selector('.legal h1')
+    ok(page.locator('.legal h1').inner_text() == 'Terms of service', 'clean URL /terms opens the terms')
+    page.locator('.pub-nav a', has_text='Sign in').click(); page.wait_for_selector('input[type=email]')
+    ok(page.url == BASE + '/login', 'navigating from a clean URL keeps URLs clean (/login)')
+    page.goto(BASE + '/#/forgot'); page.wait_for_timeout(300)
+    ok(page.url.endswith('/#/forgot'), 'non-shareable pages stay on hash routes')
 
     page.goto(BASE + '/#/download'); page.wait_for_selector('.dl-main'); page.wait_for_timeout(1000)
     ok(page.locator('.dl-main h1').count() == 1, 'download page renders')

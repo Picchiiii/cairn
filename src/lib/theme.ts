@@ -112,7 +112,7 @@ export function toggleDark() {
 
 export const MODES: { id: Mode; label: string; desc: string }[] = [
   { id: 'system', label: 'System', desc: 'Follows your device' },
-  { id: 'auto', label: 'Time of day', desc: 'Light 7:00–19:00, dark at night' },
+  { id: 'auto', label: 'Time of day', desc: 'Light 7:00-19:00, dark at night' },
   { id: 'light', label: 'Light', desc: '' },
   { id: 'dark', label: 'Dark', desc: '' },
 ];

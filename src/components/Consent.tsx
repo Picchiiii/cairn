@@ -122,7 +122,7 @@ const SHORTCUTS: [string[], string][] = [
   [['/'], 'Open search'],
   [['?'], 'Show these shortcuts'],
   [['Ctrl/⌘', 'Shift', 'L'], 'Lock Cairn'],
-  [['Alt', '1–9'], 'Jump to a section in the sidebar'],
+  [['Alt', '1-9'], 'Jump to a section in the sidebar'],
   [['Esc'], 'Close a dialog'],
 ];
 
