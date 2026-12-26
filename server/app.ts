@@ -1,4 +1,5 @@
 import { RETENTION } from '../shared/legal.js';
+import { cleanNotes, versionCode } from '../shared/version.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -72,6 +73,21 @@ app.get('/release/apk', async (c) => {
     return c.json({ error: 'unavailable', message: (e as Error).message }, 502);
   }
 });
+/**
+ * In-app updates (Android): the latest release in the PocketFix-style format the app
+ * checks on open. Also served at /app.json (vercel.json rewrite).
+ */
+app.get('/release/app.json', async (c) => {
+  const { release, error } = await latestRelease();
+  if (!release?.apk) return c.json({ error: 'no_release', message: error ?? 'No release has been published yet.' }, 404);
+  const versionName = release.version.replace(/^v/, '');
+  return c.json({
+    app: 'Cairn', packageName: 'app.cairn.planner', versionName, versionCode: versionCode(versionName),
+    size: release.apk.size, sha256: release.apk.sha256, url: `${appUrl()}/api/release/apk`,
+    notes: cleanNotes(release.notes), publishedAt: release.publishedAt, page: `${appUrl()}/download`,
+  });
+});
+
 app.get('/release', async (c) => {
   const r = await latestRelease();
   c.header('Cache-Control', 'public, max-age=300');

@@ -1,4 +1,3 @@
-import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { fmtTime, shortDate, today } from './dates';
 import { dayProgress, prioRank, scheduleFor } from './domain';
@@ -14,16 +13,7 @@ import { all, get, isChecked, subscribe } from './store';
  *  - takeWidgetActions: tasks ticked on the Tasks widget, applied here with completeTask;
  *  - getLaunchRoute / "route": a widget tap that asked to open Tasks or add a task.
  */
-type Bridge = {
-  updateWidget(o: { json: string }): Promise<void>;
-  getSharedText(): Promise<{ text?: string | null }>;
-  takeWidgetActions(): Promise<{ done: { id: string; at: number }[] }>;
-  getLaunchRoute(): Promise<{ route?: string | null }>;
-  addListener(ev: 'share', fn: (d: { text: string }) => void): Promise<{ remove: () => void }>;
-  addListener(ev: 'route', fn: (d: { route: string }) => void): Promise<{ remove: () => void }>;
-  addListener(ev: 'widgetAction', fn: () => void): Promise<{ remove: () => void }>;
-};
-const Cairn = registerPlugin<Bridge>('CairnBridge');
+import { Cairn } from './bridge';
 
 function widgetPayload() {
   const date = today();
@@ -103,4 +93,5 @@ export function startNative() {
   checkShare();
   widget();
   route();
+  import('./updates').then((m) => m.startUpdateChecks()).catch(() => {});
 }

@@ -13,6 +13,10 @@
       "destination": "/api"
     },
     {
+      "source": "/app.json",
+      "destination": "/api/release/app.json"
+    },
+    {
       "source": "/download",
       "destination": "/download.html"
     },

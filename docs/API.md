@@ -253,3 +253,11 @@ rest:
 ## Errors
 
 JSON `{ "error": "<code>", "message"?: "…" }` with status `400` (bad input), `401` (missing/invalid token), `403` (scope, or `vault_enabled`), `404`, `413` (body > 8 MB), `429` (lockout or rate limit), `500`.
+
+## App updates
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/release` | The latest GitHub release for the download page |
+| `GET /api/release/apk` | 302 to the latest APK |
+| `GET /api/release/app.json` (also `/app.json`) | `{ app, packageName, versionName, versionCode, size, sha256, url, notes[], publishedAt, page }` for the in-app updater; 404 `{ error: "no_release" }` if nothing is published |

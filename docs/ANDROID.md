@@ -68,8 +68,18 @@ Android only installs an update if it's signed with the same key as the installe
 | `android/app/src/main/java/app/cairn/planner/CairnBridgePlugin.java` | `updateWidget` saves today's summary for the widget. `getSharedText` and the `share` event pass shared text to the web app |
 | `…/CairnWidget.java` + `res/layout/widget_cairn.xml` | The Today widget. Light and dark versions; it refreshes when data changes and every 30 minutes |
 | `…/CairnTasksWidget.java` + `res/layout/widget_tasks.xml` | The Tasks widget: up to six of today's and overdue tasks (`tasks` in the shared widget JSON). A tick is queued in SharedPreferences and shown at once; the app applies the queue with `completeTask` when it opens or resumes (`takeWidgetActions`, plus a `widgetAction` event if it's already open), so repeating tasks still roll forward. **+** and row taps open the app via an intent extra (`getLaunchRoute` / `route` event) |
-| `AndroidManifest.xml` | Share intent (`SEND text/plain`), widget receiver, backups disabled |
-| `src/lib/native.ts` | The web side of the bridge |
+| `CairnBridgePlugin.downloadUpdate` | In-app updates: downloads the APK over HTTPS (following GitHub's redirect), checks its SHA-256 against the release, checks the package name and that the version is newer, then opens Android's installer through the FileProvider. Asks once for "Install unknown apps" permission |
+| `AndroidManifest.xml` | Share intent (`SEND text/plain`), widget receivers, `REQUEST_INSTALL_PACKAGES`, backups disabled |
+| `src/lib/native.ts`, `src/lib/bridge.ts` | The web side of the bridge |
+| `src/lib/updates.ts`, `src/components/Update.tsx` | Update checks and the "Cairn X is out" prompt |
+
+## Updates
+
+1. Pushing a `v*` tag runs the release workflow. It builds and signs the APK, writes its `.sha256`, and publishes a GitHub release. The release notes are the tagged commit's message, so write that commit for users.
+2. `GET /api/release/app.json` (also `/app.json`) turns the latest release into `{ versionName, versionCode, size, url, sha256, notes, publishedAt }`. `versionCode` uses the same formula as the workflow: major×10000 + minor×100 + patch.
+3. With **Automatic updates** on (Settings → About → App updates, on by default), the app checks that file a few seconds after it opens and when it comes back to the front, at most every 6 hours. If the release is newer than the installed version, it shows **Cairn X is out** with the notes and **Download** / **Later**. **Later** hides that version for 3 days.
+4. **Download** fetches the APK, verifies it, and opens Android's installer. Android never installs a downloaded APK silently, so you tap **Install**. The app's data is kept, because every release is signed with the same key.
+5. **Check for updates** in the same card checks right away, and says "You have the latest version" when you're up to date.
 
 ## How it behaves
 
@@ -91,6 +101,7 @@ Android only installs an update if it's signed with the same key as the installe
 | `INTERNET` | Sync |
 | `POST_NOTIFICATIONS` | Alerts |
 | `SCHEDULE_EXACT_ALARM`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | On-time reminders that survive a reboot |
+| `REQUEST_INSTALL_PACKAGES` | Opening Android's installer for a verified update you chose to download. Android also asks you to allow "Install unknown apps" for Cairn the first time |
 
 The app has no ads, analytics or trackers.
 

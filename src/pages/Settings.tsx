@@ -11,6 +11,7 @@ import { useSettings } from '../lib/settings';
 import { put, snapshot, totalRecords, touchAll, useRecord, wipeLocal } from '../lib/store';
 import { LEGAL_VERSION } from '../../shared/legal';
 import { CONTACT_URL } from './public/Legal';
+import { autoUpdatesOn, checkForUpdate, installedVersion, setAutoUpdates, showUpdate } from '../lib/updates';
 import { resetCursor, syncNow, useSync } from '../lib/sync';
 import { ACCENTS, isDark, MODES, PALETTES, useAppearance } from '../lib/theme';
 import { useVault } from '../lib/vault';
@@ -350,6 +351,33 @@ function DataSync() {
   );
 }
 
+/** Android: in-app updates (see src/lib/updates.ts). */
+function AppUpdates() {
+  const [auto, setAuto] = useState(autoUpdatesOn());
+  const [installed, setInstalled] = useState<{ name: string; code: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { installedVersion().then(setInstalled).catch(() => {}); }, []);
+  const check = async () => {
+    setBusy(true);
+    setMsg('');
+    const r = await checkForUpdate();
+    setBusy(false);
+    if (r.status === 'available') showUpdate(r.info);
+    else setMsg(r.status === 'latest' ? `You have the latest version (${r.installed.name}).` : r.message);
+  };
+  return (
+    <Card title="App updates" meta={installed ? `v${installed.name}` : undefined}>
+      <Row title="Automatic updates" desc="Check when Cairn opens and offer new versions. You always confirm the install.">
+        <Switch checked={auto} onChange={(v) => { setAuto(v); setAutoUpdates(v); }} label="Automatic updates" />
+      </Row>
+      <Row title="Check for updates" desc={msg || 'Downloads are verified with SHA-256 and signed with the same key as this app.'}>
+        <button className="btn sm" onClick={check} disabled={busy}>{busy ? 'Checking…' : 'Check now'}</button>
+      </Row>
+    </Card>
+  );
+}
+
 function About() {
   const [health, setHealth] = useState<any>(null);
   const consents = useRecord('settings', 'consents');
@@ -366,6 +394,7 @@ function About() {
         </ul>
         <p className="small muted">Keyboard: <kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd> search & quick add · <kbd>?</kbd> all shortcuts · <kbd>Ctrl/⌘ Shift L</kbd> lock.</p>
       </Card>
+      {isNative && <AppUpdates />}
       <Card title="Legal & privacy">
         <Row title="Terms of service" desc={`Version ${LEGAL_VERSION}`}><a className="btn sm" href="#/terms">Read</a></Row>
         <Row title="Privacy notice" desc="What we collect and your rights"><a className="btn sm" href="#/privacy">Read</a></Row>

@@ -148,6 +148,14 @@ Device notifications, imports, export and sync keep working.
 
 Report vulnerabilities privately through the repository's security advisories.
 
+## App updates (Android)
+
+- The app reads `/api/release/app.json`, which comes from the latest GitHub release. It only offers versions newer than the one installed.
+- The downloaded APK must match the release's SHA-256, have the package name `app.cairn.planner`, and carry the advertised, newer versionCode. Anything else is deleted and not installed.
+- Downloads are HTTPS only, including every redirect.
+- Android itself checks that the update is signed with the same key as the installed app, and always asks you to confirm the install. Cairn can't install anything silently.
+- You can turn off automatic checks in Settings → About → App updates.
+
 ## Legal, consent and retention
 
 - **Documents:** Privacy notice, Terms of service and Cookies & storage live at `/#/privacy`, `/#/terms`, `/#/cookies` (source: `src/pages/public/Legal.tsx`). Their version is `LEGAL_VERSION` in `shared/legal.ts`.

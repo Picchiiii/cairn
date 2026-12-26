@@ -908,3 +908,9 @@ input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(-
 .mode-card { text-align: left; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: 2px; }
 .mode-card[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .overdue-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--gap); padding: 10px 12px 10px 16px; border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--border)); background: color-mix(in srgb, var(--warn-soft) 70%, var(--surface)); font-size: 14px; color: var(--ink-2); }
+.update-notes { margin: 12px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 14px; line-height: 1.55; max-height: 40vh; overflow: auto; }
+.update-notes li.lead { list-style: none; margin-left: -18px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.update-progress { margin-top: 14px; height: 6px; border-radius: 6px; background: var(--muted); overflow: hidden; }
+.update-progress i { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .2s var(--ease); }
+.update-progress i.indeterminate { animation: upd 1.2s ease-in-out infinite; }
+@keyframes upd { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }

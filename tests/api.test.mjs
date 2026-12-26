@@ -8,6 +8,7 @@ import { createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cleanNotes, versionCode } from '../shared/version.ts';
 
 const PORT = 8799;
 const B = `http://localhost:${PORT}/api`;
@@ -118,6 +119,14 @@ const tb2 = (await req('/auth/login', { body: { email: Bu.email, password: 'bran
 ok((await req('/auth/account/delete', { token: tb2, body: { password: 'brand new password 1', confirm: 'nope' } })).s === 400, 'delete needs confirm');
 ok((await req('/auth/account/delete', { token: tb2, body: { password: 'brand new password 1', confirm: 'DELETE' } })).s === 200, 'account deleted');
 ok((await req('/auth/login', { body: { email: Bu.email, password: 'brand new password 1', kind: 'native' } })).s !== 200, 'deleted user cannot log in');
+// ─── In-app updates ─────────────────────────────────────────────────────────
+ok(versionCode('2.3.0') === 20300 && versionCode('v10.2.15') === 100215 && versionCode('nope') === 0, 'versionCode matches the release workflow formula');
+ok(JSON.stringify(cleanNotes('Tasks widget (2.3.0)\n\n- Tick tasks\n- **Bold** [link](https://x)\nCo-Authored-By: X <x@y>\n\nFull changelog: https://x')) === JSON.stringify(['Tasks widget (2.3.0)', 'Tick tasks', 'Bold link']), 'release notes cleaned for the app');
+r = await req('/release/app.json');
+if (r.s === 200) {
+  ok(r.j.versionCode === versionCode(r.j.versionName) && /^https:\/\/|^http:\/\/localhost/.test(r.j.url) && r.j.url.endsWith('/api/release/apk') && Array.isArray(r.j.notes) && r.j.size > 0, 'app.json describes the latest release');
+  ok(r.j.sha256 === null || /^[a-f0-9]{64}$/i.test(r.j.sha256), 'app.json sha256 is a hex digest');
+} else ok(r.s === 404 && r.j.error === 'no_release', 'app.json without a reachable release says so');
 // ─── Legal: age, terms acceptance, re-acceptance ────────────────────────────
 const C = { email: 'carol@example.com', password: 'a sturdy passphrase 9', name: 'Carol' };
 r = await req('/auth/signup', { body: { ...C, acceptTerms: true } });

@@ -105,12 +105,20 @@ jobs:
           sha256sum "cairn-${CAIRN_VERSION_NAME}.apk" > "cairn-${CAIRN_VERSION_NAME}.apk.sha256"
           cat "cairn-${CAIRN_VERSION_NAME}.apk.sha256"
 
+      # Release notes = the tagged commit's message (shown in the app's update prompt),
+      # minus attribution lines, plus a changelog link.
+      - name: Release notes
+        run: |
+          git log -1 --format=%B "${{ steps.v.outputs.tag }}" 2>/dev/null | grep -viE '^co-authored-by' > "$RUNNER_TEMP/notes.md" || true
+          printf '\nFull changelog: https://github.com/${{ github.repository }}/commits/${{ steps.v.outputs.tag }}\n' >> "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           name: Cairn ${{ steps.v.outputs.name }}
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md
           make_latest: true
           files: |
             ${{ runner.temp }}/cairn-${{ steps.v.outputs.name }}.apk

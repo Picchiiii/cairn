@@ -154,6 +154,16 @@ with sync_playwright() as p:
     ok(page.locator('.shortcuts').is_visible(), '? opens keyboard shortcuts')
     page.keyboard.press('Escape')
 
+    # ── In-app update prompt (rendered in the browser; the native download is Android-only) ──
+    page.goto(BASE + '/#/today'); page.wait_for_timeout(400)
+    page.evaluate("""import('/src/lib/updates.ts').then((m) => m.showUpdate({ app: 'Cairn', versionName: '9.9.0', versionCode: 90900, size: 4200000,
+        sha256: 'a'.repeat(64), url: 'https://example.invalid/apk', notes: ['Big update (9.9.0)', 'New thing', 'Fixed thing'], publishedAt: '', page: '' }))""")
+    page.wait_for_selector('.update-notes')
+    ok(page.locator('.dialog h2').inner_text() == 'Cairn 9.9.0 is out' and page.locator('.update-notes li').count() == 3, 'update prompt shows version and notes')
+    shot(page, 'update-prompt', False)
+    page.locator('.dialog button', has_text='Later').click(); page.wait_for_timeout(300)
+    ok(page.locator('.update-notes').count() == 0 and page.evaluate("localStorage.getItem('cairn.updateDismissed')") == '90900', '"Later" closes and remembers the version')
+
     # ── Reopen where you left off ──
     page.goto(BASE + '/#/money'); page.wait_for_timeout(400)
     page.goto(BASE + '/'); page.wait_for_timeout(1500)

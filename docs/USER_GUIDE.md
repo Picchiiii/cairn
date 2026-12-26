@@ -326,6 +326,8 @@ Or type any section name to jump there. You can also type *Start focus*, *Journa
 
 **Can I share from other apps?** On Android, use Share → **Cairn** to save text or a link as a task, note, groceries, a journal line or a read/watch-later item.
 
+**How do I update the Android app?** Cairn tells you when a new version is out (Settings → About → App updates → **Automatic updates**, on by default). Tap **Download**, then **Install** in the screen Android opens. Your data is kept. **Check now** in the same place checks right away. The first time, Android asks you to allow Cairn to install apps.
+
 **Is there a widget?** Yes, two on Android: long-press the home screen → Widgets → Cairn. *Cairn · Today* shows your progress and what's next. *Cairn · Tasks* lists today's tasks (overdue first); tap a circle to tick a task off right from the home screen, or **+** to add one. Ticks are saved to your account the next time Cairn opens.
 
 **Who can see my data?** Only you. With end-to-end encryption on, not even the server can read it. See [SECURITY.md](SECURITY.md).
