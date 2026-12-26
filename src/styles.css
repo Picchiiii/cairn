@@ -698,6 +698,7 @@ hr.soft { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
   .auth2 { grid-template-columns: 1fr; }
   .auth-brand { display: none; }
   .auth2 .auth-card { text-align: center; }
+  .auth2 .auth-card .avatar.big { margin-inline: auto; }
 }
 .strength { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-3); min-height: 16px; }
 .strength .bars { display: flex; gap: 4px; flex: 1; }
