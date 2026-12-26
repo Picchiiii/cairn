@@ -52,7 +52,7 @@ const PRIVACY: Section[] = [
       <ul>
         <li><b>Vercel</b>: hosts the website and API.</li>
         <li><b>Turso</b>: hosts the database.</li>
-        <li><b>Resend</b>: sends account and security emails (your email address and the message).</li>
+        <li><b>Google (Gmail)</b>: sends account and security emails (your email address and the message). Google keeps a copy in Cairn's sending account.</li>
         <li><b>GitHub</b>: hosts the source code and the Android app download. Downloading the app sends your request to GitHub.</li>
         <li><b>Google</b>, <b>Telegram</b>, <b>ntfy</b> and webhook targets: only when you connect them, and only the data that feature needs.</li>
       </ul>

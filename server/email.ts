@@ -1,8 +1,12 @@
 /**
- * Transactional email through Resend (https://resend.com). Without RESEND_API_KEY
- * (local development) messages are printed to the server console instead, and the
- * most recent ones are kept in memory for the dev-only inbox endpoint.
+ * Transactional email. Two providers:
+ * - SMTP (for example a Gmail account with an app password) when SMTP_USER and SMTP_PASS are set.
+ * - Resend (https://resend.com) when RESEND_API_KEY is set.
+ * SMTP wins when both are set. Without either (local development) messages are printed to
+ * the server console instead, and the most recent ones are kept in memory for the dev-only
+ * inbox endpoint.
  */
+import nodemailer, { type Transporter } from 'nodemailer';
 
 export type Mail = { to: string; subject: string; text: string; html: string };
 
@@ -54,19 +58,61 @@ function layout(title: string, paragraphs: string[], cta?: { label: string; url:
   </td></tr></table></body></html>`;
 }
 
+export type MailProvider = 'smtp' | 'resend' | null;
+
+/** Which provider sends email, from the environment. */
+export function mailProvider(): MailProvider {
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
+  if (process.env.RESEND_API_KEY) return 'resend';
+  return null;
+}
+
+let smtp: { key: string; t: Transporter } | null = null;
+function smtpTransport(): Transporter {
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT || 465);
+  // Port 465 speaks TLS from the start; other ports must upgrade with STARTTLS unless SMTP_SECURE=0 (tests only).
+  const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === '1' : port === 465;
+  const key = [host, port, secure, process.env.SMTP_USER, process.env.SMTP_PASS].join('|');
+  if (!smtp || smtp.key !== key) {
+    smtp = {
+      key,
+      t: nodemailer.createTransport({
+        host, port, secure,
+        requireTLS: process.env.SMTP_SECURE !== '0',
+        auth: { user: process.env.SMTP_USER!, pass: process.env.SMTP_PASS! },
+        connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000,
+        disableFileAccess: true, disableUrlAccess: true,
+      }),
+    };
+  }
+  return smtp.t;
+}
+
+/** The From header. Gmail only sends as the signed-in account, so SMTP defaults to it. */
+function fromAddress(p: MailProvider): string {
+  if (process.env.EMAIL_FROM) return process.env.EMAIL_FROM;
+  return p === 'smtp' ? `Cairn <${process.env.SMTP_USER}>` : 'Cairn <onboarding@resend.dev>';
+}
+
 export async function sendMail(m: Mail): Promise<void> {
+  const p = mailProvider();
+  if (p === 'smtp') {
+    await smtpTransport().sendMail({ from: fromAddress(p), to: m.to, subject: m.subject, text: m.text, html: m.html });
+    return;
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     devInbox.push({ ...m, at: Date.now() });
     if (devInbox.length > 50) devInbox.shift();
-    if (process.env.VERCEL) console.error('[cairn] RESEND_API_KEY is not set: email not sent to', m.to);
+    if (process.env.VERCEL) console.error('[cairn] no email provider is set (SMTP_USER/SMTP_PASS or RESEND_API_KEY): email not sent to', m.to);
     else console.log(`\n[cairn mail] to=${m.to} subject="${m.subject}"\n${m.text}\n`);
     return;
   }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Cairn <onboarding@resend.dev>', to: [m.to], subject: m.subject, text: m.text, html: m.html }),
+    body: JSON.stringify({ from: fromAddress(p), to: [m.to], subject: m.subject, text: m.text, html: m.html }),
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`Email provider error ${res.status}: ${(await res.text()).slice(0, 200)}`);

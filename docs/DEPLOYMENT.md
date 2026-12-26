@@ -4,13 +4,13 @@ You need the following:
 - A free **Turso** account, for the database.
 - A free **Vercel** account, for the website and API.
 - The **GitHub** repo, for the Android release builds and the reminder cron.
-- A **Resend** account, to send email. Strongly recommended.
+- A way to send email: a **Gmail** account with an app password, or **Resend** with your own domain. Strongly recommended.
 
 Google Calendar and the Telegram bot are optional. A basic deployment takes about 20 minutes.
 
 ```
  Android app ─┐                              ┌─ Turso (libSQL)
- Browsers    ─┼─ HTTPS ─ Vercel ─ /api (Hono) ┼─ Resend (email)
+ Browsers    ─┼─ HTTPS ─ Vercel ─ /api (Hono) ┼─ Gmail SMTP or Resend (email)
  Telegram    ─┤                              ├─ Google Calendar API
  Shortcuts…  ─┘                              └─ ntfy / webhooks
  GitHub Actions: Android APK → Releases (served on /download) · cron → /api/cron/tick
@@ -38,8 +38,18 @@ npm run secrets     # prints APP_SECRET, CRON_SECRET and TELEGRAM_WEBHOOK_SECRET
 - Keep it stable. If you change it, everyone has to set up 2FA and the Google connection again.
 - Never commit it.
 
-## 3. Email (Resend)
+## 3. Email
 
+Pick one provider. If both are set, SMTP is used.
+
+**Gmail (no domain needed)**
+1. Create a Gmail account just for the app, so your personal address isn't shown to users.
+2. Turn on 2-Step Verification for it, then create an app password at myaccount.google.com/apppasswords.
+3. Set `SMTP_USER` to the Gmail address and `SMTP_PASS` to the app password (Sensitive in Vercel).
+4. Leave `SMTP_HOST`/`SMTP_PORT` empty (smtp.gmail.com:465) and leave `EMAIL_FROM` empty or set `Cairn <that address>`. Gmail only sends as its own address.
+5. Gmail allows about 500 messages a day. `/api/health` shows `"emailVia": "smtp"`.
+
+**Resend (with your own domain)**
 1. Sign up at resend.com, then add and verify your domain (DNS records).
 2. Create an API key and set it as `RESEND_API_KEY`.
 3. Set `EMAIL_FROM` to an address on that domain, for example `Cairn <hello@yourdomain.com>`.
@@ -173,7 +183,7 @@ npm run dev               # web :5173 (proxies /api) + API :8787
 | Symptom | Fix |
 |---|---|
 | `/api/health` shows `secretSet: false` | Set `APP_SECRET` (32+ characters) and redeploy |
-| Verification emails don't arrive | Check `RESEND_API_KEY`, that the domain is verified in Resend, and that `EMAIL_FROM` is on that domain. Resend's dashboard shows every attempt |
+| Verification emails don't arrive | `/api/health` shows `emailVia`. Gmail: check `SMTP_USER`, that `SMTP_PASS` is an app password, and the account's Sent folder; the function logs show the SMTP error. Resend: check `RESEND_API_KEY`, that the domain is verified, and that `EMAIL_FROM` is on it |
 | "Passkeys aren't available" or a passkey fails | `APP_URL` must be the exact https origin you open. For extra domains, list them in `PASSKEY_ORIGINS` |
 | Google says `redirect_uri_mismatch` | The redirect URI must be exactly `<APP_URL>/api/integrations/google/callback` |
 | Download page says no release | Push a `v*` tag, wait for the action, and check that `GITHUB_REPO` points at the repo with the releases |

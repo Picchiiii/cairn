@@ -15,7 +15,7 @@
 - **Back end:** a single [Hono](https://hono.dev) app (`server/app.ts`) served by one Vercel Node function (`api/index.ts`) and by `server/dev.ts` locally.
 - **Database:** Turso (libSQL/SQLite) through `@libsql/client`. Local dev uses a SQLite file with the same client.
 - **Android:** Capacitor wraps the same build. It uses plugins for notifications, preferences and app lifecycle, plus a small `CairnBridge` plugin for the home-screen widget and Share → Cairn.
-- **Email:** Resend, through `server/email.ts`. **Passkeys:** SimpleWebAuthn. **Google:** OAuth + Calendar API v3 (`server/google.ts`). **Telegram:** one shared bot with a webhook (`server/telegram.ts`).
+- **Email:** Gmail over SMTP (nodemailer) or Resend, through `server/email.ts`. **Passkeys:** SimpleWebAuthn. **Google:** OAuth + Calendar API v3 (`server/google.ts`). **Telegram:** one shared bot with a webhook (`server/telegram.ts`).
 
 ## Local-first data model
 
@@ -97,7 +97,7 @@ pull:  { "$e" } ─decrypt─▶ record.data            (src/lib/vault.ts, src/l
 | `server/db.ts` | Client, append-only migrations, audit log |
 | `server/auth.ts` | Password hashing, throttles, rate limits, sessions, token middleware |
 | `server/accounts.ts` | Sign-up, sign-in, verification, reset, 2FA, passkeys, sessions, vault, deletion |
-| `server/crypto.ts` · `server/totp.ts` · `server/email.ts` | Sealing secrets · RFC 6238 TOTP · Resend + email templates |
+| `server/crypto.ts` · `server/totp.ts` · `server/email.ts` | Sealing secrets · RFC 6238 TOTP · SMTP/Resend + email templates |
 | `server/google.ts` · `server/telegram.ts` · `server/capture.ts` | Google Calendar sync · Telegram bot · quick-add → records |
 | `server/release.ts` | Latest GitHub release for the download page |
 | `shared/quickadd.ts` | The quick-add grammar used by the palette, the bot and the API |
@@ -118,7 +118,7 @@ Cairn is multi-user: every table is keyed by `user_id`, sign-up is open, and the
 3. **Write load or strict isolation:** Turso supports a database per user, so `db()` becomes `db(userId)`.
 4. **Background work:** move the cron fan-out (reminders, Google, feeds, webhooks) to a queue such as Vercel Queues or QStash, with one job per user.
 5. **Sharing:** add a `space_id` next to `user_id` on records and resolve membership in the middleware.
-6. **Email volume:** Resend scales as it is. Add a suppression list and bounce webhooks.
+6. **Email volume:** Gmail caps at about 500 a day; move to Resend (or another provider) on your own domain before that. Add a suppression list and bounce webhooks.
 
 ## Adding a feature
 

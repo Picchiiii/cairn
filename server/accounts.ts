@@ -11,7 +11,7 @@ import {
 } from './auth.js';
 import { seal, unseal } from './crypto.js';
 import { db, USER_TABLES } from './db.js';
-import { appUrl, mails, trySend } from './email.js';
+import { appUrl, mailProvider, mails, trySend } from './email.js';
 import { newTotpSecret, otpauthUrl, verifyTotp } from './totp.js';
 
 /** Parsed JSON body (empty object when missing or invalid). */
@@ -24,7 +24,7 @@ const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) 
 const kindOf = (b: any): 'web' | 'native' => (b.kind === 'native' ? 'native' : 'web');
 const deviceNameOf = (b: any, kind: string) => str(b.deviceName, 80) || (kind === 'native' ? 'Android app' : 'Browser');
 const slow = () => new Promise((r) => setTimeout(r, 300 + Math.random() * 400));
-export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY) || !isProd();
+export const emailConfigured = () => mailProvider() !== null || !isProd();
 const mustVerify = () => config.requireVerifiedEmail() && emailConfigured();
 
 // ─── Data helpers ───────────────────────────────────────────────────────────

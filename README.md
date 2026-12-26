@@ -111,7 +111,7 @@ Full steps: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Stack
 
-React 19, TypeScript, Vite · Hono on a Vercel Node function · Turso (libSQL) · Capacitor 9 for Android · Resend for email · WebAuthn via SimpleWebAuthn.
+React 19, TypeScript, Vite · Hono on a Vercel Node function · Turso (libSQL) · Capacitor 9 for Android · Gmail SMTP or Resend for email · WebAuthn via SimpleWebAuthn.
 
 ## Licence
 

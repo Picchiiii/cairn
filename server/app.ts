@@ -11,7 +11,7 @@ import { accountAuth, emailConfigured, publicAuth, readJson } from './accounts.j
 import { audit, clientIp, config, isProd, isVault, limited, rateLimit, randomToken, requireSession, requireToken, sha256, userAgent, type Env } from './auth.js';
 import { quickToRecords } from './capture.js';
 import { db, ensureMigrated } from './db.js';
-import { appUrl, devMessages } from './email.js';
+import { appUrl, devMessages, mailProvider } from './email.js';
 import { authUrl, connectWithCode, disconnect as googleDisconnect, googleConfigured, googleStatus, listCalendars, syncGoogle, updateGoogle } from './google.js';
 import {
   assertSafeUrl, buildIcs, dispatchWebhooks, getChannels, refreshFeed, runNotificationTick,
@@ -59,7 +59,7 @@ app.get('/health', async (c) => {
   return c.json({
     ok: true, time: Date.now(),
     signups: config.signupsOpen(), email: emailConfigured(), google: googleConfigured(), telegram: telegramConfigured(),
-    telegramBot: botUsername() || null, appUrlSet: Boolean(process.env.APP_URL), secretSet: Boolean(process.env.APP_SECRET),
+    telegramBot: botUsername() || null, emailVia: mailProvider(), appUrlSet: Boolean(process.env.APP_URL), secretSet: Boolean(process.env.APP_SECRET),
   });
 });
 
@@ -95,7 +95,7 @@ app.get('/release', async (c) => {
 });
 
 // Dev-only inbox so local sign-up works without an email provider.
-app.get('/dev/mail', (c) => (isProd() || process.env.RESEND_API_KEY ? c.json({ error: 'not_found' }, 404) : c.json(devMessages().slice(-20).reverse())));
+app.get('/dev/mail', (c) => (isProd() || mailProvider() ? c.json({ error: 'not_found' }, 404) : c.json(devMessages().slice(-20).reverse())));
 
 // ─── Auth ───────────────────────────────────────────────────────────────────
 
