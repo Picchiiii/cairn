@@ -113,7 +113,7 @@ export function CommandPalette({ onClose, initial = '' }: { onClose: () => void;
   return (
     <Overlay onClose={onClose} className="palette">
       <input
-        autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search everything or quick-add…  (try: t call mum tomorrow 17:30)" aria-label="Command"
+        autoFocus value={q} onChange={(e) => setQ(e.target.value)} onFocus={(e) => { const n = e.currentTarget.value.length; e.currentTarget.setSelectionRange(n, n); }} placeholder="Search everything or quick-add…  (try: t call mum tomorrow 17:30)" aria-label="Command"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(cmds.length - 1, s + 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }

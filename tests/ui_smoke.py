@@ -142,6 +142,13 @@ with sync_playwright() as p:
     shot(page, 'search', False)
     hit.first.click(); page.wait_for_timeout(600)
     ok('journal' in page.url, 'search result opens the journal')
+    # the Tasks widget's + button opens the palette ready to add a task
+    page.goto(BASE + '/#/today'); page.wait_for_timeout(400)
+    page.evaluate("window.dispatchEvent(new CustomEvent('cairn:palette', { detail: 't ' }))"); page.wait_for_selector('.palette input')
+    ok(page.input_value('.palette input') == 't ' and page.evaluate("document.activeElement.selectionStart") == 2, 'widget + opens quick add with "t " and the cursor at the end')
+    page.keyboard.type('widget test task'); page.keyboard.press('Enter'); page.wait_for_timeout(400)
+    page.goto(BASE + '/#/work'); page.wait_for_timeout(600)
+    ok(page.locator('text=widget test task').count() > 0, 'task added from widget quick add')
     page.goto(BASE + '/#/today'); page.wait_for_timeout(400)
     page.keyboard.press('?'); page.wait_for_timeout(300)
     ok(page.locator('.shortcuts').is_visible(), '? opens keyboard shortcuts')

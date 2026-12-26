@@ -214,7 +214,7 @@ export function useVisibleRoutes() {
 
 function Shell() {
   const { path } = useRoute();
-  const [palette, setPalette] = useState(false);
+  const [palette, setPalette] = useState<string | false>(false);
   const [profile] = useSettings('profile');
   const [nav] = useSettings('nav');
   const [appearance] = useAppearance();
@@ -234,17 +234,17 @@ function Shell() {
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const k = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((p) => !p); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((p) => (p === false ? '' : false)); }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); lockNow(); }
       if (typing(e.target) || e.metaKey || e.ctrlKey || document.querySelector('.overlay, [role=dialog]')) return;
-      if (e.key === '/') { e.preventDefault(); setPalette(true); }
+      if (e.key === '/') { e.preventDefault(); setPalette(''); }
       if (e.key === '?') { e.preventDefault(); openCustom((close) => <ShortcutsHelp close={close} />); }
       if (e.altKey && /^Digit[1-9]$/.test(e.code)) {
         const r = document.querySelectorAll<HTMLAnchorElement>('.side-nav a')[Number(e.code.slice(5)) - 1];
         if (r) { e.preventDefault(); r.click(); }
       }
     };
-    const open = () => setPalette(true);
+    const open = (e: Event) => setPalette(typeof (e as CustomEvent).detail === 'string' ? (e as CustomEvent).detail : '');
     const share = () => { const t = takePendingShare(); if (t) openCustom((close) => <ShareSheet text={t} close={close} />); };
     window.addEventListener('cairn:share', share);
     share();
@@ -271,7 +271,7 @@ function Shell() {
         <div className="side-top">
           <a href="#/today" className="row brand-link"><Logo size={26} /><b>Cairn</b></a>
         </div>
-        <button className="side-search" onClick={() => setPalette(true)}><Plus size={15} /> Quick add or search <kbd>⌘K</kbd></button>
+        <button className="side-search" onClick={() => setPalette('')}><Plus size={15} /> Quick add or search <kbd>⌘K</kbd></button>
         <nav className="side-nav">
           {groups.map((g) => {
             const items = visible.filter((r) => r.group === g);
@@ -306,7 +306,7 @@ function Shell() {
         <span className="brand">{visible.find((r) => r.path === path)?.label ?? (path === 'settings' ? 'Settings' : 'Cairn')}</span>
         <div className="top-actions">
           <SyncIndicator compact />
-          <button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search and quick add"><Command size={16} /></button>
+          <button className="icon-btn" onClick={() => setPalette('')} aria-label="Search and quick add"><Command size={16} /></button>
           <button className="icon-btn" onClick={toggleDark} aria-label="Toggle light or dark">{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
           {lockOn && <button className="icon-btn" onClick={lockNow} aria-label="Lock now"><Lock size={16} /></button>}
         </div>
@@ -327,7 +327,7 @@ function Shell() {
           <LayoutGrid size={19} />More
         </button>
       </nav>
-      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {palette !== false && <CommandPalette initial={palette} onClose={() => setPalette(false)} />}
       <UIHost />
     </div>
   );

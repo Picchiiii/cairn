@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_bg">#FFFFFFFF</color>
-    <color name="widget_border">#FFE7E7E4</color>
-    <color name="widget_track">#FFEFEFEC</color>
-    <color name="widget_ink">#FF171717</color>
-    <color name="widget_ink3">#FF6B7280</color>
-    <string name="widget_description">Today’s progress and what’s next</string>
+    <!-- Cairn theme: warm stone and moss (matches src/styles.css data-palette="cairn"). -->
+    <color name="widget_bg">#FFFFFDF8</color>
+    <color name="widget_border">#FFE5DFD3</color>
+    <color name="widget_track">#FFEBE6DC</color>
+    <color name="widget_ink">#FF1E1B16</color>
+    <color name="widget_ink3">#FF6B6355</color>
+    <color name="widget_accent">#FF3D6B4F</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <color name="widget_overdue">#FFA1500F</color>
+    <string name="widget_description">Today\'s progress and what\'s next</string>
+    <string name="widget_tasks_description">Today\'s tasks: tick them off from your home screen</string>
     <style name="WidgetItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

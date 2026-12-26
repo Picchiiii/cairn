@@ -9,7 +9,7 @@ The Android app is the same Cairn interface, packaged with [Capacitor](https://c
   - the morning brief and evening check-in
   - bills and birthdays
   - the end of a focus session
-- **Home-screen widget.** Shows today's progress and the next five items. Tap it to open Cairn.
+- **Home-screen widgets.** *Cairn · Today* shows today's progress and the next five items. *Cairn · Tasks* lists today's tasks (overdue first): tap the circle to tick one off, tap again to undo, tap **+** to add a task, tap a task to open Tasks.
 - **Share → Cairn.** Share text or a link from any app. Cairn asks whether to save it as a task, reminder, note, groceries, a journal line, or a read/watch-later item.
 
 ## Install
@@ -21,7 +21,7 @@ The easiest way is the website's **Download** page (`https://<your-site>/#/downl
 3. Open **Cairn**, then sign in or create an account. The server address is already set for official builds.
    - For your own server, tap the address on the sign-in screen and enter `https://your-domain`.
 4. Allow notifications when asked, or later in Settings → Notifications.
-5. Long-press the home screen → **Widgets** → **Cairn · Today** to add the widget.
+5. Long-press the home screen → **Widgets** → **Cairn** and add **Cairn · Today** and/or **Cairn · Tasks**.
 
 Updates install over the old version and keep your data, as long as both are signed with the same key.
 
@@ -66,7 +66,8 @@ Android only installs an update if it's signed with the same key as the installe
 | File | What it does |
 |---|---|
 | `android/app/src/main/java/app/cairn/planner/CairnBridgePlugin.java` | `updateWidget` saves today's summary for the widget. `getSharedText` and the `share` event pass shared text to the web app |
-| `…/CairnWidget.java` + `res/layout/widget_cairn.xml` | The home-screen widget. Light and dark versions; it refreshes when data changes and every 30 minutes |
+| `…/CairnWidget.java` + `res/layout/widget_cairn.xml` | The Today widget. Light and dark versions; it refreshes when data changes and every 30 minutes |
+| `…/CairnTasksWidget.java` + `res/layout/widget_tasks.xml` | The Tasks widget: up to six of today's and overdue tasks (`tasks` in the shared widget JSON). A tick is queued in SharedPreferences and shown at once; the app applies the queue with `completeTask` when it opens or resumes (`takeWidgetActions`, plus a `widgetAction` event if it's already open), so repeating tasks still roll forward. **+** and row taps open the app via an intent extra (`getLaunchRoute` / `route` event) |
 | `AndroidManifest.xml` | Share intent (`SEND text/plain`), widget receiver, backups disabled |
 | `src/lib/native.ts` | The web side of the bridge |
 

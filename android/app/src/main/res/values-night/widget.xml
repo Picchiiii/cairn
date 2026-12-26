@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_bg">#FF141414</color>
-    <color name="widget_border">#FF262626</color>
-    <color name="widget_track">#FF262626</color>
-    <color name="widget_ink">#FFEDEDED</color>
-    <color name="widget_ink3">#FFA1A1A1</color>
+    <color name="widget_bg">#FF1A1814</color>
+    <color name="widget_border">#FF2B2822</color>
+    <color name="widget_track">#FF2A2720</color>
+    <color name="widget_ink">#FFEDE8DF</color>
+    <color name="widget_ink3">#FFA89F90</color>
+    <color name="widget_accent">#FF9FD0AE</color>
+    <color name="widget_on_accent">#FF0F1A12</color>
+    <color name="widget_overdue">#FFF6B07F</color>
 </resources>
